@@ -34,6 +34,18 @@ type settings struct {
 	// Smoke makes the progress bars comets trailing smoke as music plays,
 	// for a few percent of a core: the listener turns it on.
 	Smoke bool `json:"smoke"`
+	// LyricScale is how large the lyrics are, against their usual size.
+	LyricScale float64 `json:"lyricScale,omitempty"`
+	// NoText hides the lyrics' original lines, leaving their translations
+	// and romanizations.
+	NoText bool `json:"noText,omitempty"`
+	// NoTranslation hides the translations under the lyrics.
+	NoTranslation bool `json:"noTranslation,omitempty"`
+	// NoRoma hides the romanizations under the lyrics.
+	NoRoma bool `json:"noRoma,omitempty"`
+	// MoreWords looks for word-timed lyrics elsewhere where NetEase has
+	// only line-timed ones.
+	MoreWords bool `json:"moreWords,omitempty"`
 	// LyricsStage shows lyrics on the stage, Folia's style, in Now
 	// Playing, rather than scrolling.
 	LyricsStage bool `json:"lyricsStage"`
@@ -43,8 +55,18 @@ type settings struct {
 	// StageSparks throws sparks off each word on the stage as it is sung,
 	// whatever its style.
 	StageSparks bool `json:"stageSparks,omitempty"`
+	// SideOrder is the order of the sidebar's items, by id; and SideHidden
+	// the items it doesn't show, 为你推荐 always among them.
+	SideOrder  []string `json:"sideOrder,omitempty"`
+	SideHidden []string `json:"sideHidden,omitempty"`
+	// OtherCacheMB is how many megabytes the caches besides the songs may
+	// take, 1 GB at most.
+	OtherCacheMB int `json:"otherCacheMB,omitempty"`
 	// Volume is where the volume was left, from 0 to 1.
 	Volume float64 `json:"volume"`
+	// VolumeStep is how much a notch of the mouse wheel moves the volume,
+	// in percent: 10 for the settings kept before it could be chosen.
+	VolumeStep int `json:"volumeStep,omitempty"`
 	// Normalize evens out the loudness of tracks, by what NetEase
 	// measured of each.
 	Normalize bool `json:"normalize"`
@@ -116,7 +138,7 @@ const (
 )
 
 func defaultSettings() settings {
-	return settings{NotchActivity: true, Quality: "exhigh", Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Effects: neutralEffectSettings(),
+	return settings{NotchActivity: true, Quality: "exhigh", Appearance: "system", Volume: 0.8, VolumeStep: 10, LyricScale: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, OtherCacheMB: 200, Effects: neutralEffectSettings(),
 		VinylHiss: 0.10, VinylRumble: 0.35, VinylCrackle: 1, VinylHum: 1, VinylCrackleProb: 0.15}
 }
 

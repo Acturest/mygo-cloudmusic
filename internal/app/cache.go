@@ -120,6 +120,7 @@ func (a *app) applyCacheDir() {
 	}
 	a.cacheUsed = -1
 	a.measureCache()
+	a.applyOtherCache()
 }
 
 // applyCacheLimit gives the cache the limit the settings say.
@@ -158,6 +159,111 @@ func (a *app) clearCache() {
 			cache.Clear()
 			a.measureCache()
 		}()
+	}
+}
+
+// otherCacheDir is where what is cached besides the songs is kept: under
+// the directory the listener chose, or the app's own cache directory.
+func (a *app) otherCacheDir() string {
+	base := a.settings.CacheDir
+	if base == "" {
+		dir, err := mygo.App.Path(mygo.PathCache)
+		if err != nil {
+			return ""
+		}
+		base = dir
+	}
+	return filepath.Join(base, "other")
+}
+
+// otherCacheLimit is how many bytes the other caches may take, 1 GB at
+// most.
+func (a *app) otherCacheLimit() int64 {
+	mb := a.settings.OtherCacheMB
+	if mb <= 0 {
+		mb = 200
+	}
+	return int64(min(mb, 1024)) << 20
+}
+
+// applyOtherCache points the covers' disk cache at where the other caches
+// go, with the limit chosen.
+func (a *app) applyOtherCache() {
+	if a.art != nil {
+		a.art.setDisk(a.otherCacheDir(), a.otherCacheLimit())
+	}
+	a.otherCacheUsed = -1
+	a.measureOtherCache()
+}
+
+// measureOtherCache finds how much the other caches take, on a goroutine,
+// for the settings to show.
+func (a *app) measureOtherCache() {
+	dir := a.otherCacheDir()
+	if dir == "" {
+		return
+	}
+	go func() {
+		var n int64
+		filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				if path != dir && d.Name() == "songs" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if info, err := d.Info(); err == nil {
+				n += info.Size()
+			}
+			return nil
+		})
+		a.post(func() {
+			a.otherCacheUsed = n
+			if a.settingsWin != nil {
+				a.settingsWin.Invalidate()
+			}
+		})
+	}()
+}
+
+// clearOtherCache drops what is cached besides the songs, and the covers
+// held in memory.
+func (a *app) clearOtherCache() {
+	dir := a.otherCacheDir()
+	a.otherCacheUsed = 0
+	if a.art != nil {
+		a.art.clear()
+	}
+	go func() {
+		if dir != "" {
+			entries, err := os.ReadDir(dir)
+			if err == nil {
+				for _, e := range entries {
+					if e.Name() == "songs" {
+						continue
+					}
+					os.RemoveAll(filepath.Join(dir, e.Name()))
+				}
+			}
+		}
+		a.measureOtherCache()
+	}()
+}
+
+// otherCacheUsage says how much the other caches take, once measured.
+func (a *app) otherCacheUsage() string {
+	switch n := a.otherCacheUsed; {
+	case n < 0:
+		return "正在计算已用空间…"
+	case n >= 1<<30:
+		return fmt.Sprintf("已用 %.1f GB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("已用 %d MB", n>>20)
+	default:
+		return fmt.Sprintf("已用 %d KB", n>>10)
 	}
 }
 

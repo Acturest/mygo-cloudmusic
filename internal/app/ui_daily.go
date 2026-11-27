@@ -509,6 +509,9 @@ func (a *app) dailyPage(c *ui.Context) {
 						}
 						a.play(songs, firstPlayable(songs), "recommend", 0)
 					}
+					if pillButton(c.Key("history"), iconHistory, "历史日推", p.hover.Over(p.bg), p.text).Clicked() {
+						a.open(route{page: pageHistoryDaily})
+					}
 				})
 			})
 		})

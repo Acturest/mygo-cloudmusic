@@ -208,6 +208,10 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 				// tabs, which start level with the pane's top: they come and go
 				// with the pointer, so they sit out of the flow, never over it.
 				b := pane.LayoutBounds()
+				if b.W > 0 && b.W != a.npPaneW {
+					a.npPaneW = b.W
+					c.AnimationFrame()
+				}
 				if b.H > 0 && coverTop > 0 {
 					if top := max(coverTop-b.Y, npTabsHeight+8); top != a.npPaneTop {
 						a.npPaneTop = top
@@ -224,6 +228,8 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 					a.commentsPane(c, tr)
 				case paneProgram:
 					a.programPane(c, tr)
+				case paneWiki:
+					a.wikiPane(c, tr)
 				default:
 					a.queuePane(c)
 				}
@@ -286,6 +292,7 @@ const (
 	paneComments
 	paneProgram
 	paneWall
+	paneWiki
 )
 
 // npTab is a tab of Now Playing: its pane, and what it says.
@@ -297,10 +304,15 @@ type npTab struct {
 // npTabs returns the tabs of Now Playing, in order, for what plays: ⌘1
 // chooses the first, ⌘2 the second, and on.
 func (a *app) npTabs() []npTab {
-	if tr := a.pl.Current(); tr != nil && tr.ProgramID != 0 {
+	tr := a.pl.Current()
+	if tr != nil && tr.ProgramID != 0 {
 		return []npTab{{paneProgram, "简介"}, {paneQueue, "待播清单"}, {paneComments, "评论"}}
 	}
-	return []npTab{{paneLyrics, "歌词"}, {paneStage, "律动"}, {paneQueue, "待播清单"}, {paneWall, "选歌"}, {paneComments, "评论"}}
+	tabs := []npTab{{paneLyrics, "歌词"}, {paneStage, "律动"}, {paneQueue, "待播清单"}, {paneWall, "选歌"}}
+	if wikiShown(tr) {
+		tabs = append(tabs, npTab{paneWiki, "百科"})
+	}
+	return append(tabs, npTab{paneComments, "评论"})
 }
 
 func (a *app) paneTabs(c *ui.Context) {
@@ -454,7 +466,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *netease.Track, h float32) {
 		scroll.Invisible()
 	}
 	defer a.quietCard(c, dim, h*0.18)
-	a.timedLines(c, scroll, lines, pos, cur, lag, linesStyle{size: 30, weight: 800, lineHeight: 1.25, quiet: quiet}, nil)
+	a.timedLines(c, scroll, lines, pos, cur, lag, linesStyle{size: 30 * a.lyricScale(), weight: 800, lineHeight: 1.25, quiet: quiet}, nil)
 }
 
 // linesStyle is how timedLines sets its lines: the size, weight and
@@ -503,7 +515,9 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 					text := ui.Column(c).AlignItems(ui.Start).Gap(6)
 					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
 					text.Children(func() {
-						if on && len(l.Words) > 0 {
+						if a.settings.NoText {
+							// Only what is under the original shows.
+						} else if on && len(l.Words) > 0 {
 							// The line sung lights up word by word as it is sung.
 							ui.RichText(c.Key("words")).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(-0.4).Children(func() {
 								for wi, wd := range l.Words {
@@ -518,8 +532,11 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 						} else {
 							ui.Text(c, l.Text).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(-0.4).TextColor(white)
 						}
-						if l.Translation != "" {
-							ui.Text(c, l.Translation).FontSize(17).FontWeight(600).TextColor(white.Alpha(0.7))
+						if l.Translation != "" && !a.settings.NoTranslation {
+							ui.Text(c, l.Translation).FontSize(17 * a.lyricScale()).FontWeight(600).TextColor(white.Alpha(0.7))
+						}
+						if l.Roma != "" && !a.settings.NoRoma {
+							ui.Text(c, l.Roma).FontSize(13 * a.lyricScale()).FontWeight(500).TextColor(white.Alpha(0.5))
 						}
 					})
 				})

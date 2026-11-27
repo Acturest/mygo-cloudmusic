@@ -34,6 +34,20 @@ const (
 
 // Player plays a queue of tracks. Its methods run on the main thread;
 // loading happens on goroutines, whose results post brings back there.
+// MoreWords, if set, finds word-timed lyrics of a song elsewhere, for the
+// songs NetEase times only by line.
+var MoreWords func(id int64) []lyrics.Line
+
+// timedWords reports whether any line of lines has its words timed.
+func timedWords(lines []lyrics.Line) bool {
+	for i := range lines {
+		if len(lines[i].Words) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 type Player struct {
 	post func(func())
 	// Quality returns the stream level to load, as the settings say.
@@ -722,10 +736,16 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 	}()
 
 	go func() {
-		lrc, trans, yrc, err := netease.Lyrics(t.ID)
+		lrc, trans, roma, yrc, err := netease.Lyrics(t.ID)
 		var lines []lyrics.Line
 		if err == nil {
-			lines = lyrics.Build(lrc, trans, yrc)
+			lines = lyrics.BuildWith(lrc, trans, roma, yrc)
+			// Timed only by line: word-timed lyrics from elsewhere may do.
+			if MoreWords != nil && len(lines) > 0 && !timedWords(lines) {
+				if more := MoreWords(t.ID); len(more) > 0 {
+					lines = more
+				}
+			}
 		}
 		p.post(func() {
 			if gen == p.gen {

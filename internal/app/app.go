@@ -27,6 +27,10 @@ const (
 	pageRecord
 	pagePodcast
 	pagePodcasts
+	pageCloud
+	pageHistoryDaily
+	pageRecent
+	pageWeek
 )
 
 type route struct {
@@ -59,50 +63,67 @@ type app struct {
 
 	route   route
 	history []route
+	// recent is the songs played on this computer, as 最近播放 lists them.
+	recent  recentState
 	forward []route // the pages gone back from, the last first to go to
 	// The pages whose loads are kept, the last shown last: the pages
 	// before it go once more than pagesKept of them are kept.
 	pagesUsed []route
 
-	profile      *netease.Profile
-	mine, saved  []netease.Playlist // the listener's playlists: made, and saved
-	savingPl     map[int64]bool     // the playlists whose saving or its end is on its way
-	recPlaylists []netease.Playlist // the day's playlists picked for the listener
-	login        loginState
-	accountOpen  bool           // the dropdown of the account row shows
-	styleOpen    bool           // the dropdown of the stage's styles shows
-	naming       nameDialog     // the name of a playlist asked for
-	deleting     deleteDialog   // whether to delete a playlist, asked
-	liked        map[int64]bool // the songs the listener likes
-	toast        string         // a message to show once
-	picked       pickedUp       // the song a login picked up, waiting to play
-	scrobbles    *scrobbleLog   // the play logs queued or on their way
-	scrobbleSkip int64          // the track whose whole play is left unreported
+	profile     *netease.Profile
+	mine, saved []netease.Playlist // the listener's playlists: made, and saved
+	myAlbums    albumsState        // the albums the listener saved
+	// albumsCollapsed is whether the sidebar's saved albums are folded.
+	albumsCollapsed bool
+	cloud           cloudState         // the listener's music cloud drive
+	savingPl        map[int64]bool     // the playlists whose saving or its end is on its way
+	recPlaylists    []netease.Playlist // the day's playlists picked for the listener
+	login           loginState
+	accountOpen     bool           // the dropdown of the account row shows
+	styleOpen       bool           // the dropdown of the stage's styles shows
+	naming          nameDialog     // the name of a playlist asked for
+	deleting        deleteDialog   // whether to delete a playlist, asked
+	liked           map[int64]bool // the songs the listener likes
+	toast           string         // a message to show once
+	picked          pickedUp       // the song a login picked up, waiting to play
+	scrobbles       *scrobbleLog   // the play logs queued or on their way
+	scrobbleSkip    int64          // the track whose whole play is left unreported
 
 	// The episodes the listener likes, and doesn't, as far as NetEase has
 	// answered, and those asked about: see ui_like.go.
 	likedPrograms, askedPrograms map[int64]bool
 
 	daily       []netease.Track
-	dailySpin   spinState // the record on the daily card
-	dailyBars   barState  // the bars on its play button
+	hist        historyDaily // the past days of the daily recommendations
+	dailySpin   spinState    // the record on the daily card
+	dailyBars   barState     // the bars on its play button
 	featured    []netease.Playlist
 	charts      []netease.Playlist
 	homeErr     string
 	homeLoading bool
 	homeAt      time.Time // when what the home page shows was asked for
 
-	playlists  map[int64]*netease.Playlist
-	loadingPl  map[int64]bool
-	plErr      map[int64]string
-	artists    map[int64]*artistData
-	artistTab  int // what an artist's page lists: artistHot, artistLatest, artistAlbums or artistEvents
-	albums     map[int64]*albumData
-	users      map[int64]*userData
+	playlists map[int64]*netease.Playlist
+	loadingPl map[int64]bool
+	plErr     map[int64]string
+	artists   map[int64]*artistData
+	artistTab int // what an artist's page lists: artistHot, artistLatest, artistAlbums or artistEvents
+	albums    map[int64]*albumData
+	users     map[int64]*userData
+	weekTab   int       // the week 听歌周报 shows: 0 for this one
+	wiki      wikiState // the 百科 of the song playing
+	npPaneW   float32   // how wide Now Playing's pane is, laid out last
+	// mineView is how the listener's own page is searched, narrowed,
+	// folded and sorted, kept while the page is away.
+	mineView   mineView
 	records    map[int64]*recordData
 	podcasts   map[int64]*podcastData
 	podcastTab *podcastTab // the podcasts tab's lists
 	trackList  ui.ListState
+	// plView is how a playlist's songs are searched and sorted, and
+	// filterBox the search among them.
+	plView    plView
+	filterBox ui.Handle
 	// Where the page and the sidebar are scrolled, kept while Now Playing
 	// covers them, unbuilt.
 	pageScroll ui.ScrollState
@@ -159,12 +180,14 @@ type app struct {
 
 	settings    settings
 	settingsWin *mygo.Window
+	settingsTab int // the page of the settings window chosen
 	effectsWin  *mygo.Window
 	vinylWin    *mygo.Window
 	// effectsHPos and effectsLPos are the cutoff sliders' log positions
 	// while the effects window is open.
 	effectsHPos, effectsLPos float64
 	cacheUsed                int64 // the bytes the song cache takes, -1 until measured
+	otherCacheUsed           int64 // the bytes the other caches take, -1 until measured
 
 	restored     bool      // playback picked up where it was left
 	savedSession string    // the session as last kept
@@ -213,19 +236,20 @@ func Run() error {
 	debug.SetMemoryLimit(heapLimit)
 	debug.SetGCPercent(gcPercent)
 	a := &app{
-		playlists:  map[int64]*netease.Playlist{},
-		loadingPl:  map[int64]bool{},
-		plErr:      map[int64]string{},
-		artists:    map[int64]*artistData{},
-		albums:     map[int64]*albumData{},
-		users:      map[int64]*userData{},
-		records:    map[int64]*recordData{},
-		podcasts:   map[int64]*podcastData{},
-		podcastTab: &podcastTab{},
-		searches:   map[route]*searchData{},
-		lyricAt:    -1,
-		queueAt:    -1,
-		cacheUsed:  -1,
+		playlists:      map[int64]*netease.Playlist{},
+		loadingPl:      map[int64]bool{},
+		plErr:          map[int64]string{},
+		artists:        map[int64]*artistData{},
+		albums:         map[int64]*albumData{},
+		users:          map[int64]*userData{},
+		records:        map[int64]*recordData{},
+		podcasts:       map[int64]*podcastData{},
+		podcastTab:     &podcastTab{},
+		searches:       map[route]*searchData{},
+		lyricAt:        -1,
+		queueAt:        -1,
+		cacheUsed:      -1,
+		otherCacheUsed: -1,
 	}
 	moveOldData()
 	a.settings = loadSettings()
@@ -243,11 +267,13 @@ func Run() error {
 	}
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
+		a.useMoreWords()
 		a.settings.applyAppearance()
 		a.npPane = a.lyricsPaneChosen()
 		// Before the window: on Windows it lays out its content as it is
 		// made, and the view asks the player what plays.
 		a.art = newArtCache(a.post)
+		a.applyOtherCache()
 		a.pl = player.New(a.post)
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
@@ -255,7 +281,10 @@ func Run() error {
 		a.pl.Changed = func() {
 			a.keepSession()
 		}
-		a.pl.Played = a.reportPlay
+		a.pl.Played = func(t netease.Track, played time.Duration) {
+			a.remember(t, played)
+			a.reportPlay(t, played)
+		}
 		a.pl.Started = a.reportStart
 		a.volume = a.settings.Volume
 		a.pl.SetVolume(a.volume)

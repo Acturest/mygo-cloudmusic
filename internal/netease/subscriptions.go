@@ -88,6 +88,25 @@ func subQuery(offset int) url.Values {
 	return url.Values{"limit": {strconv.Itoa(subPage)}, "offset": {strconv.Itoa(offset)}, "total": {"true"}}
 }
 
+// SubscribedAlbums returns the albums the listener saved, those saved last
+// first.
+func SubscribedAlbums() ([]AlbumProfile, error) {
+	var out []AlbumProfile
+	for offset := 0; ; offset += subPage {
+		var res struct {
+			Albums  []AlbumProfile `json:"data"`
+			HasMore bool           `json:"hasMore"`
+		}
+		if err := get("/api/album/sublist", subQuery(offset), &res); err != nil {
+			return nil, err
+		}
+		out = append(out, res.Albums...)
+		if !res.HasMore || len(res.Albums) == 0 {
+			return out, nil
+		}
+	}
+}
+
 // SubscribePlaylist saves a playlist for the listener, or unsaves it.
 func SubscribePlaylist(id int64, subscribe bool) error {
 	path := "/api/playlist/unsubscribe"

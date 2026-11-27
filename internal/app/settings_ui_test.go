@@ -1,0 +1,105 @@
+package app
+
+import (
+	"math"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The settings show one page at a time, chosen in the sidebar.
+func TestSettingsPages(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	tt := ui.NewTester(a.settingsView, 780, 720)
+	tt.Frame()
+	if !tt.HasText("未登录") {
+		t.Fatalf("the account page shows nothing: %q", tt.Texts())
+	}
+	if err := tt.Click("外观"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("列表") {
+		t.Errorf("the appearance page shows nothing: %q", tt.Texts())
+	}
+	if err := tt.Click("播放"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("音质") {
+		t.Error("the playback page shows nothing")
+	}
+	if !tt.HasText("滚轮音量") {
+		t.Error("the playback page has no wheel volume step")
+	}
+	if tt.HasText("列表") {
+		t.Error("the appearance page stayed beside the playback page")
+	}
+	if err := tt.Click("侧栏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("始终显示") || !tt.HasText("音乐云盘") {
+		t.Fatalf("the sidebar page shows nothing: %q", tt.Texts())
+	}
+	if err := tt.Click("显示排行榜"); err != nil {
+		t.Fatalf("the sidebar page cannot hide an item: %v", err)
+	}
+	tt.Frame()
+	if a.settings.sideOn("charts") {
+		t.Error("hiding 排行榜 did not hide it")
+	}
+	if err := tt.Click("歌词"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("原文下方") || !tt.HasText("其他来源逐字歌词") || !tt.HasText("歌词字号") {
+		t.Fatalf("the lyrics page shows nothing: %q", tt.Texts())
+	}
+	if err := tt.Click("显示翻译"); err != nil {
+		t.Fatalf("the lyrics page cannot hide the translations: %v", err)
+	}
+	tt.Frame()
+	if !a.settings.NoTranslation {
+		t.Error("hiding the translations did not keep")
+	}
+	if err := tt.Click("缓存"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("缓存位置") || !tt.HasText("其它缓存") {
+		t.Error("the cache page shows nothing")
+	}
+	if err := tt.Click("通用"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("允许多开应用") {
+		t.Error("the general page shows nothing")
+	}
+	if tt.HasText("缓存位置") {
+		t.Error("the cache page stayed beside the general page")
+	}
+}
+
+// A notch of the wheel moves the volume by the step chosen, 10% by
+// default.
+func TestWheelVolumeStep(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.volume = 0.5
+	a.settings.VolumeStep = 20
+	if !a.scrollVolume(ui.InputEvent{Kind: ui.InputScroll, DY: 1}) {
+		t.Fatal("the wheel was not taken as a volume change")
+	}
+	if math.Abs(a.volume-0.3) > 1e-6 {
+		t.Errorf("a notch moved the volume to %v, want 0.3", a.volume)
+	}
+	a.volume = 0.5
+	a.settings.VolumeStep = 0
+	a.scrollVolume(ui.InputEvent{Kind: ui.InputScroll, DY: 1})
+	if math.Abs(a.volume-0.4) > 1e-6 {
+		t.Errorf("the default notch moved the volume to %v, want 0.4", a.volume)
+	}
+}

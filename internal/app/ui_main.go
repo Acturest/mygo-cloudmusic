@@ -27,7 +27,7 @@ func (a *app) view(c *ui.Context) {
 		c.Root().Background(ui.Transparent)
 	}
 	root := ui.Box(c).Fill()
-	if !c.Focused(a.searchBox) {
+	if !c.Focused(a.searchBox) && !c.Focused(a.filterBox) {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
@@ -142,6 +142,12 @@ func (a *app) load(r route) {
 		a.loadPodcast(r.id)
 	case pagePodcasts:
 		a.loadPodcastTab()
+	case pageCloud:
+		a.loadCloud(false)
+	case pageHistoryDaily:
+		a.loadHistoryDays()
+	case pageRecent, pageWeek:
+		a.loadHistory()
 	}
 }
 
@@ -187,16 +193,45 @@ func (a *app) sidebar(c *ui.Context) {
 		a.searchField(c)
 
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
-			a.navItem(c, iconHome, "为你推荐", route{page: pageHome})
-			a.navItem(c, iconDaily, "每日推荐", route{page: pageDaily})
-			a.navItem(c, iconRadio, "私人 FM", route{page: pageFM})
-			a.navItem(c, iconCharts, "排行榜", route{page: pageCharts})
-			a.navItem(c, iconPodcast, "播客", route{page: pagePodcasts})
-			if a.searched.query != "" {
-				a.navItem(c, iconSearch, "搜索结果", a.searched)
+			// The results come before the first group, as on the page
+			// under them.
+			searched := false
+			search := func() {
+				if !searched && a.searched.query != "" {
+					a.navItem(c, iconSearch, "搜索结果", a.searched)
+				}
+				searched = true
 			}
-			a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
-			a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
+			for _, id := range a.settings.sideOrder() {
+				if !a.settings.sideOn(id) {
+					continue
+				}
+				it, _ := sideItemOf(id)
+				if it.group {
+					search()
+				}
+				switch id {
+				case "home":
+					a.navItem(c, it.icon, it.label, route{page: pageHome})
+				case "fm":
+					a.navItem(c, it.icon, it.label, route{page: pageFM})
+				case "charts":
+					a.navItem(c, it.icon, it.label, route{page: pageCharts})
+				case "podcasts":
+					a.navItem(c, it.icon, it.label, route{page: pagePodcasts})
+				case "cloud":
+					a.navItem(c, it.icon, it.label, route{page: pageCloud})
+				case "recent":
+					a.navItem(c, it.icon, it.label, route{page: pageRecent})
+				case "mine":
+					a.myPlaylists(c, it.label, a.mine, true, &a.mineCollapsed)
+				case "saved":
+					a.myPlaylists(c, it.label, a.saved, false, &a.savedCollapsed)
+				case "albums":
+					a.myAlbumsSection(c)
+				}
+			}
+			search()
 		})
 
 		// What plays, as a card at the foot of the sidebar, over who listens.
@@ -352,6 +387,7 @@ func (a *app) content(c *ui.Context) {
 	// list, as a page's tabs in its header, opens it as the list builds.
 	if a.scrolled != a.route {
 		a.trackList, a.pageScroll, a.scrolled = ui.ListState{}, ui.ScrollState{}, a.route
+		a.plView = plView{route: a.route}
 	}
 	// Pages mark where their content is, as they scroll.
 	a.underTop, a.underBottom = false, false
@@ -380,6 +416,14 @@ func (a *app) content(c *ui.Context) {
 		a.podcastPage(c)
 	case pagePodcasts:
 		a.podcastsPage(c)
+	case pageCloud:
+		a.cloudPage(c)
+	case pageHistoryDaily:
+		a.historyPage(c)
+	case pageRecent:
+		a.recentPage(c)
+	case pageWeek:
+		a.weekPage(c)
 	}
 }
 

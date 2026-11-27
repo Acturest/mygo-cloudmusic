@@ -10,7 +10,7 @@ const pagesKept = 12
 // the app: the pages that show what the home page or the charts do don't.
 func keepsPage(r route) bool {
 	switch r.page {
-	case pagePlaylist, pageSearch, pageArtist, pageAlbum, pageUser, pageRecord, pagePodcast:
+	case pagePlaylist, pageSearch, pageArtist, pageAlbum, pageUser, pageRecord, pagePodcast, pageCloud, pageHistoryDaily, pageRecent, pageWeek:
 		return true
 	}
 	return false

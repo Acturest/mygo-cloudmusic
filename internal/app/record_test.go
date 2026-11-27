@@ -28,9 +28,8 @@ func testRecord() *recordData {
 	}
 }
 
-// The record's card leads the playlists of the listener's own page, and its
-// page lists what was played this week, and of all time, with the number of
-// times each song was played.
+// The record's page lists what was played this week, and of all time, with
+// the number of times each song was played.
 func TestRecordPage(t *testing.T) {
 	ars, pods := followedArtists, subscribedPodcasts
 	defer func() { followedArtists, subscribedPodcasts = ars, pods }()
@@ -39,12 +38,8 @@ func TestRecordPage(t *testing.T) {
 
 	a := ownPageApp()
 	a.records[9] = testRecord()
-	a.open(route{page: pageUser, id: 9})
+	a.open(route{page: pageRecord, id: 9})
 	tt := ui.NewTester(a.view, 1200, 1200)
-	tt.Frame()
-	if err := tt.Click("听歌排行"); err != nil {
-		t.Fatal(err)
-	}
 	tt.Frame()
 	if a.route.page != pageRecord || a.route.id != 9 {
 		t.Fatalf("route = %+v, want the record of user 9", a.route)

@@ -121,6 +121,9 @@ func TestOwnPageFollows(t *testing.T) {
 	wait(t, asked, "the artists followed")
 	tt := ui.NewTester(a.view, 1200, 1200)
 	tt.Frame()
+	// The artists show under what the page keeps before them now.
+	tt.Scroll(760, 600, 0, 900)
+	tt.Frame()
 	if err := tt.Click("Ave Mujica"); err != nil {
 		t.Fatal(err)
 	}

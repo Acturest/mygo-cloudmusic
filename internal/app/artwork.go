@@ -2,13 +2,18 @@ package app
 
 import (
 	"bytes"
+	"crypto/sha1"
 	"encoding/binary"
+	"encoding/hex"
 	"image"
 	"image/color"
 	_ "image/jpeg"
 	_ "image/png"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 	"weak"
 
@@ -46,6 +51,11 @@ type artCache struct {
 	now   func() time.Time
 	size  int // the bytes the covers in art keep
 	limit int
+	// diskDir and diskLimit keep the covers' data on disk, under the
+	// other cache: covers load again from it rather than the network.
+	diskDir   string
+	diskLimit int64
+	diskMu    sync.Mutex
 }
 
 // artLimit is how many bytes of covers the cache keeps. A cover keeps its
@@ -139,7 +149,7 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 	c.busy[key] = true
 	go func() {
 		c.sem <- struct{}{}
-		bmp, img, size, err := loadArt(url)
+		bmp, img, size, err := c.loadArt(url)
 		<-c.sem
 		var blurred *image.RGBA
 		var tint ui.Color
@@ -167,6 +177,91 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 		})
 	}()
 	return nil
+}
+
+// setDisk keeps the covers' data under dir, up to limit bytes, and drops
+// it from the other caches it was kept in.
+func (c *artCache) setDisk(dir string, limit int64) {
+	c.diskDir, c.diskLimit = dir, limit
+	if dir != "" && limit > 0 {
+		os.MkdirAll(dir, 0o700)
+	}
+	c.trimDisk()
+}
+
+// coverPath is where the data of the cover at url is kept.
+func coverPath(dir, url string) string {
+	sum := sha1.Sum([]byte(url))
+	return filepath.Join(dir, hex.EncodeToString(sum[:])+".img")
+}
+
+// loadArt returns the cover at url as decoded, from the disk if it is
+// there, or from the network, keeping what it fetched on disk.
+func (c *artCache) loadArt(url string) (*ui.Bitmap, image.Image, int, error) {
+	if c.diskDir != "" {
+		if b, err := os.ReadFile(coverPath(c.diskDir, url)); err == nil {
+			if bmp, img, err := decodeArt(b); err == nil {
+				return bmp, img, len(b), nil
+			}
+		}
+	}
+	b, err := netease.Fetch(url)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	if c.diskDir != "" && c.diskLimit > 0 && int64(len(b)) <= c.diskLimit {
+		c.diskMu.Lock()
+		os.MkdirAll(c.diskDir, 0o700)
+		os.WriteFile(coverPath(c.diskDir, url), b, 0o600)
+		c.diskMu.Unlock()
+		c.trimDisk()
+	}
+	bmp, img, err := decodeArt(b)
+	return bmp, img, len(b), err
+}
+
+// trimDisk drops the covers kept longest until the disk cache takes no more
+// than its limit.
+func (c *artCache) trimDisk() {
+	if c.diskDir == "" || c.diskLimit <= 0 {
+		return
+	}
+	c.diskMu.Lock()
+	defer c.diskMu.Unlock()
+	entries, err := os.ReadDir(c.diskDir)
+	if err != nil {
+		return
+	}
+	type file struct {
+		path string
+		at   time.Time
+		size int64
+	}
+	var files []file
+	var total int64
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		files = append(files, file{filepath.Join(c.diskDir, e.Name()), info.ModTime(), info.Size()})
+		total += info.Size()
+	}
+	if total <= c.diskLimit {
+		return
+	}
+	slices.SortFunc(files, func(x, y file) int { return x.at.Compare(y.at) })
+	for _, f := range files {
+		if total <= c.diskLimit*9/10 {
+			break
+		}
+		if os.Remove(f.path) == nil {
+			total -= f.size
+		}
+	}
 }
 
 // artRelease is how long a cover keeps its pixels once loaded: past the

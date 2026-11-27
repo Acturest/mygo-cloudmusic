@@ -248,11 +248,19 @@ func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 	})
 }
 
-// scrollVolumeStep is how much of the volume a notch of the wheel moves.
-const scrollVolumeStep = 0.03
+// wheelVolumeStep is how much of the volume a notch of the wheel moves, as
+// the settings have it: 10 percent for the settings kept before it could be
+// chosen.
+func (a *app) wheelVolumeStep() float64 {
+	p := a.settings.VolumeStep
+	if p <= 0 {
+		p = 10
+	}
+	return float64(min(max(p, 1), 50)) / 100
+}
 
 // scrollVolume turns the volume up as the wheel or the fingers scroll up: a
-// notch of the wheel moves it by scrollVolumeStep, whatever distance the
+// notch of the wheel moves it by the step chosen, whatever distance the
 // platform gives a notch, and the fingers as far as they scroll.
 func (a *app) scrollVolume(ev ui.InputEvent) bool {
 	if ev.Kind != ui.InputScroll {
@@ -262,7 +270,7 @@ func (a *app) scrollVolume(ev ui.InputEvent) bool {
 	if ev.Precise {
 		d /= 400
 	} else if d != 0 {
-		d = math.Copysign(scrollVolumeStep, d)
+		d = math.Copysign(a.wheelVolumeStep(), d)
 	} else {
 		return false
 	}

@@ -95,6 +95,7 @@ func (a *app) homePage(c *ui.Context) {
 			return
 		}
 		a.dailyCard(c, now)
+		a.weekCard(c)
 
 		if len(a.recPlaylists) > 0 {
 			a.section(c, "今日为你推荐")
@@ -290,10 +291,13 @@ func (a *app) playlistPage(c *ui.Context) {
 		a.trackSkeleton(c, s, true, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
 		return
 	}
-	a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl) })
+	v := a.playlistView()
+	shown := a.listShown(pl.Tracks, v)
+	a.trackListRows(c, shown, v.groups, true, func(c *ui.Context) { a.playlistHeader(c, pl, shown) },
+		func(c *ui.Context) { a.listTools(c, pl.Tracks, shown) }, a.noMatch(shown, pl.Tracks)...)
 }
 
-func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
+func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist, tracks []netease.Track) {
 	p := a.pal
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
@@ -310,11 +314,12 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 			if pl.Creator.Nickname != "" {
 				meta = append(meta, pl.Creator.Nickname)
 			}
-			meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
 			if pl.PlayCount > 0 {
 				meta = append(meta, plays(pl.PlayCount)+" 次播放")
 			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(p.muted)
+			if len(meta) > 0 {
+				ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(p.muted)
+			}
 			if d := strings.TrimSpace(pl.Description); d != "" {
 				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 			}
@@ -323,13 +328,13 @@ func (a *app) playlistHeader(c *ui.Context, pl *netease.Playlist) {
 					if a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
-					a.play(pl.Tracks, firstPlayable(pl.Tracks), "list", pl.ID)
+					a.play(tracks, firstPlayable(tracks), "list", pl.ID)
 				}
 				if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
 					if !a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
-					a.play(pl.Tracks, firstPlayable(pl.Tracks), "list", pl.ID)
+					a.play(tracks, firstPlayable(tracks), "list", pl.ID)
 				}
 				if a.savable(pl) {
 					icon, label := iconPlus, "收藏"
@@ -399,6 +404,14 @@ func (a *app) rowBackground(i int, playing, hovered bool) ui.Color {
 // trackRows lists tracks under a header, which scrolls with them; a click
 // plays the list from the track clicked.
 func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, header func(c *ui.Context), footer ...func(c *ui.Context)) {
+	a.trackListRows(c, tracks, nil, covers, header, nil, footer...)
+}
+
+// trackListRows lists tracks under a header, each of groups under a title
+// of its own, and with a row of tools over them if tools is set: how many
+// they are and how long they play, a search among them, and how they are
+// sorted. A click plays the list from the track clicked.
+func (a *app) trackListRows(c *ui.Context, tracks []netease.Track, groups []albumGroup, covers bool, header func(c *ui.Context), tools func(c *ui.Context), footer ...func(c *ui.Context)) {
 	p := a.pal
 	cur := a.pl.Current()
 	// A song's menu can take it out of the playlist it is listed in.
@@ -413,7 +426,21 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 	// Rows out of view are not built, their marks with them: a list
 	// scrolled away from its start or end has content under the bars.
 	a.underTop, a.underBottom = true, true
-	rows := len(tracks) + 1 + len(footer)
+	extra := 0
+	if tools != nil {
+		extra = 1
+	}
+	// What each row of the list is, after the header: a song, by where it
+	// is in tracks, or the title of a group, as -1 - which.
+	items := make([]int, 0, len(tracks)+len(groups))
+	for g, i := 0, 0; i < len(tracks); i++ {
+		if g < len(groups) && groups[g].start == i {
+			items = append(items, -1-g)
+			g++
+		}
+		items = append(items, i)
+	}
+	rows := len(items) + 1 + extra + len(footer)
 	ui.List(c.Key(a.route), &a.trackList, rows, func(i int) {
 		if i == 0 {
 			ui.Column(c).Children(func() {
@@ -425,18 +452,27 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 		if i == rows-1 {
 			defer a.endMark(c)
 		}
-		if i > len(tracks) {
-			footer[i-len(tracks)-1](c)
+		if tools != nil && i == 1 {
+			tools(c)
 			return
 		}
-		i--
-		tr := &tracks[i]
+		slot := i - 1 - extra
+		if slot >= len(items) {
+			footer[slot-len(items)](c)
+			return
+		}
+		n := items[slot]
+		if n < 0 {
+			a.groupTitle(c, groups[-1-n], slot == 0)
+			return
+		}
+		tr := &tracks[n]
 		playing := cur != nil && cur.ID == tr.ID
 		height, pad, gap, cover := a.listRow()
 		row := ui.ButtonBase(c.Key(tr.ID)).Height(height).PaddingX(pad).Gap(gap).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
 			ContextMenu(a.songItems(tr, pid))
 		hovered := row.Hovered()
-		row.Background(row.AnimateColor("bg", a.rowBackground(i, playing, hovered), ui.Animation{Duration: 100 * time.Millisecond}))
+		row.Background(row.AnimateColor("bg", a.rowBackground(n, playing, hovered), ui.Animation{Duration: 100 * time.Millisecond}))
 		if !tr.Playable() {
 			row.Opacity(0.42)
 		}
@@ -448,7 +484,7 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 				case hovered && tr.Playable():
 					ui.Icon(c, iconPlay).Size(13, 13).TextColor(p.text)
 				default:
-					ui.Textf(c, "%d", i+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
+					ui.Textf(c, "%d", n+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
 				}
 			})
 			if covers && cover {
@@ -494,7 +530,7 @@ func (a *app) trackRows(c *ui.Context, tracks []netease.Track, covers bool, head
 		})
 		if row.Clicked() && tr.Playable() {
 			source, id := a.routeSource()
-			a.play(tracks, i, source, id)
+			a.play(tracks, n, source, id)
 		}
 	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
 }

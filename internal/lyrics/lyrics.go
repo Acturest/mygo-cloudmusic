@@ -17,7 +17,10 @@ type Line struct {
 	End         time.Duration
 	Text        string
 	Translation string
-	Words       []Word
+	// Roma is the line in roman letters, as the Japanese or Korean sounds
+	// of it read, if any.
+	Roma  string
+	Words []Word
 	// Timed says the words carry their own times, as NetEase's word-timed
 	// lyrics give them; else they share the line's time evenly.
 	Timed bool
@@ -115,6 +118,12 @@ func parseYRC(yrc string) []Line {
 // else the timed lines with each word's time estimated as Folia estimates
 // it, and the translation of each.
 func Build(lrc, translation, yrc string) []Line {
+	return BuildWith(lrc, translation, "", yrc)
+}
+
+// BuildWith makes the lines to show, with the romanized line where NetEase
+// has one: the sounds of Japanese and Korean lines in letters.
+func BuildWith(lrc, translation, roma, yrc string) []Line {
 	plain := make([]Line, 0, 64)
 	for _, l := range parseLRC(lrc) {
 		if l.Text != "" {
@@ -151,6 +160,17 @@ func Build(lrc, translation, yrc string) []Line {
 	}
 	for i, t := range pairTranslations(times, entries) {
 		lines[i].Translation = t
+	}
+	if roma != "" {
+		var reds []Line
+		for _, t := range parseLRC(roma) {
+			if t.Text != "" {
+				reds = append(reds, t)
+			}
+		}
+		for i, r := range pairTranslations(times, reds) {
+			lines[i].Roma = r
+		}
 	}
 	return lines
 }

@@ -55,10 +55,13 @@ func (a *app) albumPage(c *ui.Context) {
 		a.trackSkeleton(c, s, false, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
 		return
 	}
-	a.trackRows(c, d.album.Songs, false, func(c *ui.Context) { a.albumHeader(c, d.album) })
+	v := a.playlistView()
+	shown := a.listShown(d.album.Songs, v)
+	a.trackListRows(c, shown, v.groups, false, func(c *ui.Context) { a.albumHeader(c, d.album, shown) },
+		func(c *ui.Context) { a.listTools(c, d.album.Songs, shown) }, a.noMatch(shown, d.album.Songs)...)
 }
 
-func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
+func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile, tracks []netease.Track) {
 	p := a.pal
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
@@ -88,7 +91,7 @@ func (a *app) albumHeader(c *ui.Context, al *netease.AlbumProfile) {
 					if a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
-					a.play(al.Songs, firstPlayable(al.Songs), "album", al.ID)
+					a.play(tracks, firstPlayable(tracks), "album", al.ID)
 				}
 			})
 		})
