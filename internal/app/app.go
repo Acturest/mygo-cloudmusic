@@ -110,9 +110,14 @@ type app struct {
 	artistTab int // what an artist's page lists: artistHot, artistLatest, artistAlbums or artistEvents
 	albums    map[int64]*albumData
 	users     map[int64]*userData
-	weekTab   int       // the week 听歌周报 shows: 0 for this one
-	wiki      wikiState // the 百科 of the song playing
-	npPaneW   float32   // how wide Now Playing's pane is, laid out last
+	weekTab   int // the week 听歌周报 shows: 0 for this one
+	// weekMode is 听歌周报's page: this week, the weeks before, or all of it.
+	acct     acctRecord // the listener's NetEase play record, for 听歌周报
+	weekMode int
+	weekSeen int           // the mode the page last showed, to start it at the top
+	weekList weekListState // the search over the songs heard in a week
+	wiki     wikiState     // the 百科 of the song playing
+	npPaneW  float32       // how wide Now Playing's pane is, laid out last
 	// mineView is how the listener's own page is searched, narrowed,
 	// folded and sorted, kept while the page is away.
 	mineView   mineView

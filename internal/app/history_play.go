@@ -199,6 +199,37 @@ type weekArtist struct {
 	Seconds int64
 }
 
+// weekAlbum is an album as a week's report counts it.
+type weekAlbum struct {
+	Name    string
+	Cover   string
+	Plays   int
+	Tracks  int
+	Seconds int64
+}
+
+// weekMoment is a play of a week: its track and when it was heard.
+type weekMoment struct {
+	Track netease.Track
+	At    time.Time
+}
+
+// allStats is everything the listener played on this computer, as 全部听歌
+// 记录 counts it: how long, how often, the songs and artists played most,
+// a calendar of the last 26 weeks, and the best week of them.
+type allStats struct {
+	Seconds  int64
+	Plays    int
+	Tracks   int
+	Days     int
+	Top      []weekSong
+	Artists  []weekArtist
+	Heat     [26 * 7]int64 // by week, Monday first
+	Best     time.Time
+	BestSecs int64
+	Streak   int
+}
+
 // weekStats is what a week of the listener's plays adds up to.
 type weekStats struct {
 	Start, End time.Time
@@ -206,40 +237,36 @@ type weekStats struct {
 	Plays      int
 	Tracks     int
 	Days       [7]int64 // seconds heard, Monday first
-	Top        []weekSong
+	Hours      [24]int64
+	All        []weekSong // every song heard, most played first
+	Top        []weekSong // the first of them, the report's list
 	Artists    []weekArtist
+	Albums     []weekAlbum
+	First      *weekMoment
+	Last       *weekMoment
 }
 
-// weekStart returns the Monday of the week offset weeks before this one, at
-// midnight, local time.
-func weekStart(now time.Time, offset int) time.Time {
-	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	back := (int(day.Weekday()) + 6) % 7
-	return day.AddDate(0, 0, -back-offset*7)
-}
-
-// weekStats adds up the plays of the week offset weeks before this one.
-func (a *app) weekStats(offset int) weekStats {
+// allStats adds up every play kept, and the calendar of the last 26 weeks.
+func (a *app) allStats() allStats {
 	a.loadHistory()
 	now := time.Now()
-	st := weekStats{Start: weekStart(now, offset)}
-	st.End = st.Start.AddDate(0, 0, 7)
+	st := allStats{}
 	songs := map[string]*weekSong{}
 	artists := map[string]*weekArtist{}
-	var order []string
-	var artistOrder []string
+	var order, artistOrder []string
+	week := map[time.Time]int64{}
+	days := map[string]bool{}
+	thisWeek := weekStart(now, 0)
 	for _, e := range a.recent.events {
 		at := time.UnixMilli(e.At).In(now.Location())
-		if at.Before(st.Start) || !at.Before(st.End) {
-			continue
-		}
 		secs := e.Seconds
 		if secs <= 0 {
 			secs = int64(e.Track.Length().Seconds())
 		}
 		st.Seconds += secs
 		st.Plays++
-		st.Days[(int(at.Weekday())+6)%7] += secs
+		days[at.Format("2006-01-02")] = true
+		week[weekStart(at, 0)] += secs
 		key := historyKey(&e.Track)
 		s := songs[key]
 		if s == nil {
@@ -262,6 +289,17 @@ func (a *app) weekStats(offset int) weekStats {
 		}
 		ar.Plays++
 		ar.Seconds += secs
+		// The calendar: the last 26 weeks, this one first.
+		col := int(thisWeek.Sub(weekStart(at, 0)).Hours()/24) / 7
+		if col >= 0 && col < 26 {
+			st.Heat[col*7+(int(at.Weekday())+6)%7] += secs
+		}
+	}
+	st.Days = len(days)
+	for w, secs := range week {
+		if secs > st.BestSecs {
+			st.Best, st.BestSecs = w, secs
+		}
 	}
 	for _, key := range order {
 		st.Top = append(st.Top, *songs[key])
@@ -272,6 +310,162 @@ func (a *app) weekStats(offset int) weekStats {
 		}
 		return int(y.Seconds - x.Seconds)
 	})
+	if len(st.Top) > 100 {
+		st.Top = st.Top[:100]
+	}
+	for _, name := range artistOrder {
+		st.Artists = append(st.Artists, *artists[name])
+	}
+	slices.SortStableFunc(st.Artists, func(x, y weekArtist) int {
+		if x.Plays != y.Plays {
+			return y.Plays - x.Plays
+		}
+		return int(y.Seconds - x.Seconds)
+	})
+	if len(st.Artists) > 10 {
+		st.Artists = st.Artists[:10]
+	}
+	// The days heard in a row, up to today.
+	for i := 0; i < 400; i++ {
+		d := now.AddDate(0, 0, -i).Format("2006-01-02")
+		if days[d] {
+			st.Streak++
+			continue
+		}
+		if i == 0 {
+			continue // today may not be heard yet
+		}
+		break
+	}
+	return st
+}
+
+// likedOf counts the songs of songs the listener likes.
+func (a *app) likedOf(songs []weekSong) int {
+	n := 0
+	for _, s := range songs {
+		if a.liked[s.Track.ID] {
+			n++
+		}
+	}
+	return n
+}
+
+// topHour returns the hour of the day the listener heard most, and how much
+// of the week's time was heard at night, from 22 to 6.
+func topHour(hours [24]int64) (int, int64) {
+	best, bestN := 0, int64(0)
+	var total, night int64
+	for h, n := range hours {
+		total += n
+		if h >= 22 || h < 6 {
+			night += n
+		}
+		if n > bestN {
+			best, bestN = h, n
+		}
+	}
+	if total == 0 {
+		return 0, 0
+	}
+	return best, night * 100 / total
+}
+
+// weekStart returns the Monday of the week offset weeks before this one, at
+// midnight, local time.
+func weekStart(now time.Time, offset int) time.Time {
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	back := (int(day.Weekday()) + 6) % 7
+	return day.AddDate(0, 0, -back-offset*7)
+}
+
+// weekStats adds up the plays of the week offset weeks before this one.
+func (a *app) weekStats(offset int) weekStats {
+	a.loadHistory()
+	now := time.Now()
+	st := weekStats{Start: weekStart(now, offset)}
+	st.End = st.Start.AddDate(0, 0, 7)
+	songs := map[string]*weekSong{}
+	artists := map[string]*weekArtist{}
+	albums := map[string]*weekAlbum{}
+	albumTracks := map[string]map[string]bool{}
+	var order, artistOrder, albumOrder []string
+	for _, e := range a.recent.events {
+		at := time.UnixMilli(e.At).In(now.Location())
+		if at.Before(st.Start) || !at.Before(st.End) {
+			continue
+		}
+		secs := e.Seconds
+		if secs <= 0 {
+			secs = int64(e.Track.Length().Seconds())
+		}
+		st.Seconds += secs
+		st.Plays++
+		st.Days[(int(at.Weekday())+6)%7] += secs
+		st.Hours[at.Hour()] += secs
+		m := weekMoment{Track: e.Track, At: at}
+		if st.First == nil || at.Before(st.First.At) {
+			st.First = &m
+		}
+		if st.Last == nil || at.After(st.Last.At) {
+			st.Last = &m
+		}
+		key := historyKey(&e.Track)
+		s := songs[key]
+		if s == nil {
+			s = &weekSong{Track: e.Track}
+			songs[key] = s
+			order = append(order, key)
+			st.Tracks++
+		}
+		s.Plays++
+		s.Seconds += secs
+		name := e.Track.ArtistNames()
+		if name == "" {
+			name = "未知歌手"
+		}
+		ar := artists[name]
+		if ar == nil {
+			ar = &weekArtist{Name: name}
+			artists[name] = ar
+			artistOrder = append(artistOrder, name)
+		}
+		ar.Plays++
+		ar.Seconds += secs
+		album := e.Track.Album.Name
+		if album == "" {
+			album = "未知专辑"
+		}
+		alKey := fmt.Sprintf("%s\x1f%d", album, e.Track.Album.ID)
+		al := albums[alKey]
+		if al == nil {
+			al = &weekAlbum{Name: album, Cover: e.Track.Album.PicURL}
+			albums[alKey] = al
+			albumOrder = append(albumOrder, alKey)
+		}
+		al.Plays++
+		al.Seconds += secs
+		if al.Cover == "" {
+			al.Cover = e.Track.Album.PicURL
+		}
+		if albumTracks[alKey] == nil {
+			albumTracks[alKey] = map[string]bool{}
+		}
+		if !albumTracks[alKey][key] {
+			albumTracks[alKey][key] = true
+			al.Tracks++
+		}
+	}
+	for _, key := range order {
+		st.Top = append(st.Top, *songs[key])
+	}
+	slices.SortStableFunc(st.Top, func(x, y weekSong) int {
+		if x.Plays != y.Plays {
+			return y.Plays - x.Plays
+		}
+		return int(y.Seconds - x.Seconds)
+	})
+	st.All = st.Top
 	if len(st.Top) > 20 {
 		st.Top = st.Top[:20]
 	}
@@ -286,6 +480,18 @@ func (a *app) weekStats(offset int) weekStats {
 	})
 	if len(st.Artists) > 10 {
 		st.Artists = st.Artists[:10]
+	}
+	for _, key := range albumOrder {
+		st.Albums = append(st.Albums, *albums[key])
+	}
+	slices.SortStableFunc(st.Albums, func(x, y weekAlbum) int {
+		if x.Plays != y.Plays {
+			return y.Plays - x.Plays
+		}
+		return int(y.Seconds - x.Seconds)
+	})
+	if len(st.Albums) > 8 {
+		st.Albums = st.Albums[:8]
 	}
 	return st
 }

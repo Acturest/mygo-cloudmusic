@@ -36,6 +36,29 @@ func TestPlayHistory(t *testing.T) {
 	}
 }
 
+// The week and its all time report mix the account's record, which counts
+// the phone's plays too.
+func TestWeekAccountMixing(t *testing.T) {
+	a := newTestApp()
+	a.profile = &netease.Profile{UserID: 7}
+	song := netease.Track{ID: 2, Name: "手机听过的", Artists: []netease.Artist{{Name: "歌手"}}}
+	a.acct = acctRecord{loaded: true,
+		week: []netease.PlayRecord{{PlayCount: 5, Track: song}},
+		all:  []netease.PlayRecord{{PlayCount: 42, Track: song}},
+	}
+	st := a.weekStats(0)
+	if !a.mergeWeek(&st) || len(st.Top) != 1 || st.Top[0].Plays != 5 || st.Plays != 5 {
+		t.Fatalf("the week did not mix the account: %+v", st.Top)
+	}
+	if len(st.Top) > 0 && a.weekStats(0).Tracks != 0 {
+		t.Error("the account was mixed into the local stats")
+	}
+	all := a.allStats()
+	if !a.mergeAll(&all) || len(all.Top) != 1 || all.Top[0].Plays != 42 {
+		t.Fatalf("all time did not mix the account: %+v", all.Top)
+	}
+}
+
 // 最近播放 lists the songs played on this computer.
 func TestRecentPage(t *testing.T) {
 	a := newTestApp()
@@ -53,8 +76,8 @@ func TestRecentPage(t *testing.T) {
 	}
 }
 
-// The home page has 听歌周报 under the daily card, and it opens the week's
-// songs.
+// 听歌周报 has no entry on the home page now; the page still lists the
+// week's songs when opened.
 func TestWeekCard(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
@@ -70,16 +93,12 @@ func TestWeekCard(t *testing.T) {
 	a.route = route{page: pageHome}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if !tt.HasText("听歌周报") || !tt.HasText("最常听 最常听") {
-		t.Errorf("the home page has no 听歌周报: %q", tt.Texts())
+	if tt.HasText("听歌周报") {
+		t.Errorf("the home page still has the 听歌周报 entry: %q", tt.Texts())
 	}
-	if err := tt.Click("听歌周报"); err != nil {
-		t.Fatal(err)
-	}
+	a.route = route{page: pageWeek}
 	tt.Frame()
-	if a.route.page != pageWeek {
-		t.Fatalf("opened %+v, want the week", a.route)
-	}
+	tt.Frame()
 	if !tt.HasText("最常听") {
 		t.Error("the week page lists nothing")
 	}

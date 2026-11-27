@@ -52,6 +52,7 @@ func (a *app) signedIn(prof *netease.Profile) {
 	a.restoreSession()
 	a.mine, a.saved, a.recPlaylists, a.liked = nil, nil, nil, nil
 	a.myAlbums, a.cloud, a.hist = albumsState{}, cloudState{}, historyDaily{}
+	a.acct = acctRecord{}
 	a.likedPrograms, a.askedPrograms = nil, nil
 	// What the listener may play, and follows, changed: load the pages
 	// again.

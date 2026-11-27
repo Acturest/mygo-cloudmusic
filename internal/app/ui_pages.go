@@ -95,7 +95,6 @@ func (a *app) homePage(c *ui.Context) {
 			return
 		}
 		a.dailyCard(c, now)
-		a.weekCard(c)
 
 		if len(a.recPlaylists) > 0 {
 			a.section(c, "今日为你推荐")

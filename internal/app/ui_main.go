@@ -423,7 +423,7 @@ func (a *app) content(c *ui.Context) {
 	case pageRecent:
 		a.recentPage(c)
 	case pageWeek:
-		a.weekPage(c)
+		a.weekReport(c)
 	}
 }
 
