@@ -67,6 +67,7 @@ type settingsPage struct {
 	label string
 	icon  *ui.SVG // shown before its name in the sidebar
 	hint  string  // what the page holds, for the sidebar's search
+	group int     // pages of one group stand together, a gap apart from the rest
 	draw  func(c *ui.Context, p palette)
 }
 
@@ -74,16 +75,16 @@ type settingsPage struct {
 // platform has among them.
 func (a *app) settingsPages() []settingsPage {
 	pages := []settingsPage{
-		{"账号", iconUser, "登录 二维码 登出 网易云", a.settingsAccount},
-		{"播放", iconPlay, "音质 音量 滚轮 音量均衡 特效器", a.settingsPlayback},
-		{"歌词", iconLyrics, "原文下 意译 音译 排版 透视 倾斜 回弹 模糊 微光 逐字 字号 其他来源", a.settingsLyrics},
-		{"外观", iconTheme, "配色 深浅色 列表 封面 黑胶 字体 特效 烟雾", a.settingsAppearance},
-		{"侧栏", iconSidebar, "显示 隐藏 排序 项目 歌单", a.settingsSidebar},
-		{"缓存", iconCache, "位置 歌曲 缓存 上限 清理 其它缓存", a.settingsCache},
-		{"通用", iconSliders, "多开 更新 听歌打卡", a.settingsGeneral},
+		{"账号", iconUser, "登录 二维码 登出 网易云", 0, a.settingsAccount},
+		{"播放", iconPlay, "音质 音量 滚轮 音量均衡 特效器", 1, a.settingsPlayback},
+		{"歌词", iconLyrics, "原文下 意译 音译 排版 透视 倾斜 回弹 模糊 微光 逐字 字号 其他来源", 1, a.settingsLyrics},
+		{"外观", iconTheme, "配色 深浅色 列表 封面 黑胶 字体 特效 烟雾", 2, a.settingsAppearance},
+		{"侧栏", iconSidebar, "显示 隐藏 排序 项目 歌单", 2, a.settingsSidebar},
+		{"缓存", iconCache, "位置 歌曲 缓存 上限 清理 其它缓存", 3, a.settingsCache},
+		{"通用", iconSliders, "多开 更新 听歌打卡", 3, a.settingsGeneral},
 	}
 	if a.notch != nil {
-		pages = append(pages, settingsPage{"刘海播放器", iconHeadset, "刘海 显示 播放器", a.settingsNotch})
+		pages = append(pages, settingsPage{"刘海播放器", iconHeadset, "刘海 显示 播放器", 4, a.settingsNotch})
 	}
 	return pages
 }
@@ -199,13 +200,21 @@ func (a *app) settingsView(c *ui.Context) {
 		side.Background(p.bg).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline)
 		side.Children(func() {
 			a.settingsSearchField(c, p)
-			shown := 0
+			shown, lastGroup := 0, -1
 			for i, pg := range pages {
 				if !settingsPageMatches(pg, a.settingsSearch) {
 					continue
 				}
-				shown++
-				b := ui.ButtonBase(c.Key("settings-tab-" + pg.label)).Height(32).PaddingX(10).Gap(9).Radius(8).
+				if shown > 0 && pg.group != lastGroup {
+					ui.Box(c).Height(10)
+				}
+				shown, lastGroup = shown+1, pg.group
+				height, iconHeight := float32(32), float32(26)
+				if pg.group == 0 {
+					// 账号 stands alone, taller, over the pages.
+					height, iconHeight = 44, 30
+				}
+				b := ui.ButtonBase(c.Key("settings-tab-" + pg.label)).Height(height).PaddingX(10).Gap(10).Radius(8).
 					AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(pg.label)
 				switch {
 				case a.settingsTab == i:
@@ -213,12 +222,14 @@ func (a *app) settingsView(c *ui.Context) {
 				case b.Hovered():
 					b.Background(p.hover)
 				}
-				color, iconColor := p.text, p.muted
+				color, iconColor, frameColor := p.text, p.muted, p.hairline
 				if a.settingsTab == i {
-					color, iconColor = p.accent, p.accent
+					color, iconColor, frameColor = p.accent, p.accent, p.accent
 				}
 				b.Children(func() {
-					ui.Icon(c, pg.icon).Size(15, 15).TextColor(iconColor)
+					ui.Box(c).Size(26, iconHeight).Radius(8).Border(1, frameColor).Center().Children(func() {
+						ui.Icon(c, pg.icon).Size(15, 15).TextColor(iconColor)
+					})
 					ui.Text(c, pg.label).FontSize(13).FontWeight(500).TextColor(color)
 				})
 				if b.Clicked() {
@@ -257,13 +268,11 @@ func (a *app) settingsLyrics(c *ui.Context, p palette) {
 				a.changed()
 			}
 		})
-		a.settingsRow(c, p, "其他来源逐字歌词", "网易云只有逐行歌词时，从 AMLL 歌词库找逐字歌词", func() {
-			sw := ui.Switch(c.Key("more-words"), &s.MoreWords).Label("从其他来源取逐字歌词")
-			sw.OnClick(func() {
-				s.MoreWords = !s.MoreWords
+		a.settingsRow(c, p, "其他来源逐字歌词", "网易云只有逐行或没有歌词时，从 AMLL 歌词库或酷狗找逐字歌词", func() {
+			if ui.Switch(c.Key("more-words"), &s.MoreWords).Label("从其他来源取逐字歌词").Changed() {
 				a.changed()
 				a.useMoreWords()
-			})
+			}
 		})
 	})
 	a.settingsGroup(c, p, "歌词排版", func() {
@@ -277,8 +286,10 @@ func (a *app) settingsLyrics(c *ui.Context, p palette) {
 				a.changed()
 			}
 		})
-		a.settingsSlider(c, p, "lyric-tilt", "倾斜度", "0% 为直上直下；只对透视有效", &s.LyricTilt)
-		a.settingsSlider(c, p, "lyric-bounce", "回弹强度", "0% 为平滑滚动；只对透视有效", &s.LyricBounce)
+		if s.LyricPerspective {
+			a.settingsSlider(c, p, "lyric-tilt", "倾斜度", "0% 为直上直下", &s.LyricTilt)
+			a.settingsSlider(c, p, "lyric-bounce", "回弹强度", "0% 为平滑滚动", &s.LyricBounce)
+		}
 		a.settingsRow(c, p, "模糊其余歌词", "离正在唱的一句越远，其余歌词越模糊", func() {
 			sw := ui.Switch(c.Key("lyric-blur"), &s.LyricBlur).Label("模糊其余歌词")
 			sw.OnClick(func() { a.changed() })
@@ -290,7 +301,9 @@ func (a *app) settingsLyrics(c *ui.Context, p palette) {
 			sw := ui.Switch(c.Key("lyric-glow"), &s.LyricGlow).Label("微光")
 			sw.OnClick(func() { a.changed() })
 		})
-		a.settingsSlider(c, p, "lyric-glow-level", "微光强度", "0% 为不发光，50% 为默认", &s.LyricGlowLevel)
+		if s.LyricGlow {
+			a.settingsSlider(c, p, "lyric-glow-level", "微光强度", "0% 为不发光，50% 为默认", &s.LyricGlowLevel)
+		}
 	})
 	a.settingsGroup(c, p, "字号", func() {
 		a.settingsRow(c, p, "歌词字号", "播放页歌词的大小", func() {
