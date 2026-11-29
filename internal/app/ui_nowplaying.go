@@ -515,9 +515,7 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 					text := ui.Column(c).AlignItems(ui.Start).Gap(6)
 					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
 					text.Children(func() {
-						if a.settings.NoText {
-							// Only what is under the original shows.
-						} else if on && len(l.Words) > 0 {
+						if on && len(l.Words) > 0 {
 							// The line sung lights up word by word as it is sung.
 							ui.RichText(c.Key("words")).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(-0.4).Children(func() {
 								for wi, wd := range l.Words {
@@ -532,10 +530,20 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 						} else {
 							ui.Text(c, l.Text).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(-0.4).TextColor(white)
 						}
-						if l.Translation != "" && !a.settings.NoTranslation {
+						// Under the original, one at a time: the translation or the
+						// romanization, whichever was chosen, or nothing at all;
+						// the other shows only where it alone is there for the line.
+						if a.settings.LyricUnder == 2 {
+							// 原文: the original alone.
+						} else if a.settings.LyricUnder == 1 {
+							if l.Roma != "" {
+								ui.Text(c, l.Roma).FontSize(13 * a.lyricScale()).FontWeight(500).TextColor(white.Alpha(0.5))
+							} else if l.Translation != "" {
+								ui.Text(c, l.Translation).FontSize(17 * a.lyricScale()).FontWeight(600).TextColor(white.Alpha(0.7))
+							}
+						} else if l.Translation != "" {
 							ui.Text(c, l.Translation).FontSize(17 * a.lyricScale()).FontWeight(600).TextColor(white.Alpha(0.7))
-						}
-						if l.Roma != "" && !a.settings.NoRoma {
+						} else if l.Roma != "" {
 							ui.Text(c, l.Roma).FontSize(13 * a.lyricScale()).FontWeight(500).TextColor(white.Alpha(0.5))
 						}
 					})

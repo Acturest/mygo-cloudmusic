@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"runtime"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -64,6 +65,8 @@ func (a *app) changed() {
 // and what it shows.
 type settingsPage struct {
 	label string
+	icon  *ui.SVG // shown before its name in the sidebar
+	hint  string  // what the page holds, for the sidebar's search
 	draw  func(c *ui.Context, p palette)
 }
 
@@ -71,16 +74,16 @@ type settingsPage struct {
 // platform has among them.
 func (a *app) settingsPages() []settingsPage {
 	pages := []settingsPage{
-		{"账号", a.settingsAccount},
-		{"播放", a.settingsPlayback},
-		{"歌词", a.settingsLyrics},
-		{"外观", a.settingsAppearance},
-		{"侧栏", a.settingsSidebar},
-		{"缓存", a.settingsCache},
-		{"通用", a.settingsGeneral},
+		{"账号", iconUser, "登录 二维码 登出 网易云", a.settingsAccount},
+		{"播放", iconPlay, "音质 音量 滚轮 音量均衡 特效器", a.settingsPlayback},
+		{"歌词", iconLyrics, "原文下 意译 音译 逐字 字号 其他来源", a.settingsLyrics},
+		{"外观", iconTheme, "配色 深浅色 列表 封面 黑胶 字体 特效 烟雾", a.settingsAppearance},
+		{"侧栏", iconSidebar, "显示 隐藏 排序 项目 歌单", a.settingsSidebar},
+		{"缓存", iconCache, "位置 歌曲 缓存 上限 清理 其它缓存", a.settingsCache},
+		{"通用", iconSliders, "多开 更新 听歌打卡", a.settingsGeneral},
 	}
 	if a.notch != nil {
-		pages = append(pages, settingsPage{"刘海播放器", a.settingsNotch})
+		pages = append(pages, settingsPage{"刘海播放器", iconHeadset, "刘海 显示 播放器", a.settingsNotch})
 	}
 	return pages
 }
@@ -117,6 +120,41 @@ func (a *app) settingsRow(c *ui.Context, p palette, label, desc string, control 
 	})
 }
 
+// settingsPageMatches reports whether q, as typed in the sidebar's
+// search, leaves pg: its name or what it holds mentions it.
+func settingsPageMatches(pg settingsPage, q string) bool {
+	q = strings.ToLower(strings.TrimSpace(q))
+	return q == "" || strings.Contains(strings.ToLower(pg.label+" "+pg.hint), q)
+}
+
+// settingsSearchField is the search atop the settings window's sidebar: it
+// narrows the pages to those it matches, and Enter opens the first of them.
+func (a *app) settingsSearchField(c *ui.Context, p palette) {
+	field := ui.Row(c).Height(30).PaddingX(9).Gap(6).Radius(8).AlignItems(ui.Center).Margin(0, 0, 8, 0)
+	if c.Focused(a.settingsSearchBox) {
+		field.Background(p.sidebar).Border(1, p.accent.Alpha(0.6))
+	} else {
+		field.Background(p.hover).Border(1, p.hairline)
+	}
+	field.Children(func() {
+		ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.muted)
+		in := ui.TextInputBase(c.Key("settings-filter"), &a.settingsSearch).Bind(&a.settingsSearchBox).
+			Grow(1).MinWidth(0).Placeholder("搜索设置").FontSize(12.5).Label("搜索设置")
+		if a.settingsSearch != "" && iconButton(c.Key("settings-clear"), iconX, 11, p.muted, "清除搜索").Size(18, 18).Clicked() {
+			a.settingsSearch = ""
+		}
+		if in.Submitted() {
+			for i, pg := range a.settingsPages() {
+				if settingsPageMatches(pg, a.settingsSearch) {
+					a.settingsTab = i
+					a.settingsSearch = ""
+					break
+				}
+			}
+		}
+	})
+}
+
 // settingsView is the settings window: the pages in a sidebar, the one
 // chosen beside it.
 func (a *app) settingsView(c *ui.Context) {
@@ -132,13 +170,28 @@ func (a *app) settingsView(c *ui.Context) {
 	if a.settingsTab < 0 || a.settingsTab >= len(pages) {
 		a.settingsTab = 0
 	}
+	// The page beside the list follows the search: while it does not match,
+	// the first that does shows instead.
+	if !settingsPageMatches(pages[a.settingsTab], a.settingsSearch) {
+		for i, pg := range pages {
+			if settingsPageMatches(pg, a.settingsSearch) {
+				a.settingsTab = i
+				break
+			}
+		}
+	}
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		side := ui.Column(c).Width(176).Padding(14, 10).Gap(2)
+		side := ui.Column(c).Width(188).Padding(12, 8).Gap(2)
 		side.Background(p.bg).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline)
 		side.Children(func() {
-			ui.Box(c).Height(8)
+			a.settingsSearchField(c, p)
+			shown := 0
 			for i, pg := range pages {
-				b := ui.ButtonBase(c.Key("settings-tab-" + pg.label)).Height(32).PaddingX(10).Radius(8).
+				if !settingsPageMatches(pg, a.settingsSearch) {
+					continue
+				}
+				shown++
+				b := ui.ButtonBase(c.Key("settings-tab-" + pg.label)).Height(32).PaddingX(10).Gap(9).Radius(8).
 					AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(pg.label)
 				switch {
 				case a.settingsTab == i:
@@ -146,16 +199,20 @@ func (a *app) settingsView(c *ui.Context) {
 				case b.Hovered():
 					b.Background(p.hover)
 				}
-				color := p.text
+				color, iconColor := p.text, p.muted
 				if a.settingsTab == i {
-					color = p.accent
+					color, iconColor = p.accent, p.accent
 				}
 				b.Children(func() {
+					ui.Icon(c, pg.icon).Size(15, 15).TextColor(iconColor)
 					ui.Text(c, pg.label).FontSize(13).FontWeight(500).TextColor(color)
 				})
 				if b.Clicked() {
 					a.settingsTab = i
 				}
+			}
+			if shown == 0 {
+				ui.Text(c, "没有匹配的设置").FontSize(12).TextColor(p.faint).Padding(6, 10)
 			}
 		})
 		ui.Box(c).Grow(1).Background(p.sidebar).Children(func() {
@@ -171,29 +228,20 @@ func (a *app) settingsLyrics(c *ui.Context, p palette) {
 	s := &a.settings
 	a.settingsTitle(c, p, "歌词", "歌词的内容与字号")
 	a.settingsGroup(c, p, "歌词内容", func() {
-		a.settingsRow(c, p, "原文", "歌词的原文；关闭后只显示翻译与音译", func() {
-			on := !s.NoText
-			sw := ui.Switch(c.Key("lyric-text"), &on).Label("显示原文")
-			sw.OnClick(func() {
-				s.NoText = !on
+		a.settingsRow(c, p, "原文下", "歌词原文下方显示什么：意译、音译，或什么都不显示", func() {
+			// The setting keeps 意译 at 0, so it stays the default; the
+			// control lists 原文 first like the lyrics it is about.
+			values := [...]int{2, 0, 1}
+			under := 1
+			for i, v := range values {
+				if v == s.LyricUnder {
+					under = i
+				}
+			}
+			if segmented(c.Key("lyric-under"), &under, "原文", "意译", "音译") {
+				s.LyricUnder = values[under]
 				a.changed()
-			})
-		})
-		a.settingsRow(c, p, "意译", "翻译显示在原文下方", func() {
-			on := !s.NoTranslation
-			sw := ui.Switch(c.Key("lyric-trans"), &on).Label("显示翻译")
-			sw.OnClick(func() {
-				s.NoTranslation = !on
-				a.changed()
-			})
-		})
-		a.settingsRow(c, p, "音译", "日语、韩语等的读音显示在原文下方", func() {
-			on := !s.NoRoma
-			sw := ui.Switch(c.Key("lyric-roma"), &on).Label("显示音译")
-			sw.OnClick(func() {
-				s.NoRoma = !on
-				a.changed()
-			})
+			}
 		})
 		a.settingsRow(c, p, "其他来源逐字歌词", "网易云只有逐行歌词时，从 AMLL 歌词库找逐字歌词", func() {
 			sw := ui.Switch(c.Key("more-words"), &s.MoreWords).Label("从其他来源取逐字歌词")

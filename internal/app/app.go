@@ -186,8 +186,11 @@ type app struct {
 	settings    settings
 	settingsWin *mygo.Window
 	settingsTab int // the page of the settings window chosen
-	effectsWin  *mygo.Window
-	vinylWin    *mygo.Window
+	// settingsSearch narrows the settings window's pages to those it matches.
+	settingsSearch    string
+	settingsSearchBox ui.Handle
+	effectsWin        *mygo.Window
+	vinylWin          *mygo.Window
 	// effectsHPos and effectsLPos are the cutoff sliders' log positions
 	// while the effects window is open.
 	effectsHPos, effectsLPos float64

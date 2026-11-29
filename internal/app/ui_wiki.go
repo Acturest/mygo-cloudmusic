@@ -332,18 +332,11 @@ func (a *app) wikiPane(c *ui.Context, tr *netease.Track) {
 		ui.Column(c).Gap(2).Children(func() {
 			if len(w.Memory) > 0 {
 				wikiHeading(c, "回忆坐标")
-				// Every card takes the same width and height: as many lines
-				// as the longest of them needs, none cut short.
-				lines := 1
-				for _, l := range w.Memory {
-					if n := len([]rune(l.Detail)); n > 0 {
-						lines = max(lines, (n+7)/8)
-					}
-				}
-				cardH := float32(42 + lines*18)
-				ui.Row(c).Wrap().Gap(8).Children(func() {
+				// Every card takes the same width and height: the height the
+				// tallest of them needs, none cut short.
+				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Stretch).Children(func() {
 					for i, l := range w.Memory {
-						ui.Column(c.Key(i)).Width(150).Height(cardH).Padding(10, 12).Gap(3).Radius(12).Background(white.Alpha(0.07)).Children(func() {
+						ui.Column(c.Key(i)).Width(150).Padding(10, 12).Gap(3).Radius(12).Background(white.Alpha(0.07)).Children(func() {
 							ui.Text(c, l.Title).FontSize(12).TextColor(white.Alpha(0.55)).SingleLine()
 							ui.Text(c, l.Detail).FontSize(13.5).FontWeight(600).LineHeight(1.35).TextColor(white.Alpha(0.88))
 						})

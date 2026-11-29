@@ -170,7 +170,7 @@ func filterPodcasts(pods []netease.Podcast, q string) []netease.Podcast {
 // page, under who they are.
 func (a *app) mineSearch(c *ui.Context) {
 	v := &a.mineView
-	ui.Row(c).AlignItems(ui.Center).Gap(14).Margin(24, 0, 22, 0).Children(func() {
+	ui.Row(c).AlignItems(ui.Center).Gap(14).Margin(24, 0, 8, 0).Children(func() {
 		p := a.pal
 		field := ui.Row(c).Width(300).Height(34).PaddingX(12).Gap(7).Radius(999).AlignItems(ui.Center)
 		if c.Focused(v.box) {
@@ -205,7 +205,7 @@ func (a *app) foldHead(c *ui.Context, kind, title string, n, perRow int, order f
 	v := &a.mineView
 	searching := mineQuery(v.query) != "" || v.only != onlyAll
 	open := searching || v.open[kind]
-	ui.Row(c.Key("head-"+kind)).AlignItems(ui.Center).Gap(10).Margin(34, 0, 14, 0).Children(func() {
+	ui.Row(c.Key("head-"+kind)).AlignItems(ui.Center).Gap(10).Margin(22, 0, 14, 0).Children(func() {
 		ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3)
 		ui.Text(c, fmt.Sprint(n)).FontSize(13).FontWeight(600).TextColor(p.faint).Margin(3, 0, 0, 0)
 		ui.Box(c).Grow(1)

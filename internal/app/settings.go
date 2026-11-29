@@ -36,13 +36,9 @@ type settings struct {
 	Smoke bool `json:"smoke"`
 	// LyricScale is how large the lyrics are, against their usual size.
 	LyricScale float64 `json:"lyricScale,omitempty"`
-	// NoText hides the lyrics' original lines, leaving their translations
-	// and romanizations.
-	NoText bool `json:"noText,omitempty"`
-	// NoTranslation hides the translations under the lyrics.
-	NoTranslation bool `json:"noTranslation,omitempty"`
-	// NoRoma hides the romanizations under the lyrics.
-	NoRoma bool `json:"noRoma,omitempty"`
+	// LyricUnder is what the lyrics show under their original lines: the
+	// translation (0), the romanization (1), or nothing (2).
+	LyricUnder int `json:"lyricUnder,omitempty"`
 	// MoreWords looks for word-timed lyrics elsewhere where NetEase has
 	// only line-timed ones.
 	MoreWords bool `json:"moreWords,omitempty"`

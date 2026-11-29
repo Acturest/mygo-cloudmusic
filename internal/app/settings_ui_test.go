@@ -54,15 +54,15 @@ func TestSettingsPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("原文下方") || !tt.HasText("其他来源逐字歌词") || !tt.HasText("歌词字号") {
+	if !tt.HasText("原文下") || !tt.HasText("其他来源逐字歌词") || !tt.HasText("歌词字号") {
 		t.Fatalf("the lyrics page shows nothing: %q", tt.Texts())
 	}
-	if err := tt.Click("显示翻译"); err != nil {
-		t.Fatalf("the lyrics page cannot hide the translations: %v", err)
+	if err := tt.Click("音译"); err != nil {
+		t.Fatalf("the lyrics page cannot choose the romanization: %v", err)
 	}
 	tt.Frame()
-	if !a.settings.NoTranslation {
-		t.Error("hiding the translations did not keep")
+	if a.settings.LyricUnder != 1 {
+		t.Error("choosing the romanization did not keep")
 	}
 	if err := tt.Click("缓存"); err != nil {
 		t.Fatal(err)
