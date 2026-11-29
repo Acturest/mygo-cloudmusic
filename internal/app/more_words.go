@@ -1,9 +1,12 @@
 package app
 
 import (
+	"context"
 	"sync/atomic"
+	"time"
 
 	"netease-music-mygo/internal/lyrics"
+	"netease-music-mygo/internal/netease"
 	"netease-music-mygo/internal/player"
 	"netease-music-mygo/internal/wordlyrics"
 )
@@ -28,10 +31,17 @@ func (a *app) lyricScale() float32 {
 // songs NetEase times only by line.
 func (a *app) useMoreWords() {
 	moreWordsOn.Store(a.settings.MoreWords)
-	player.MoreWords = func(id int64) []lyrics.Line {
+	player.MoreWords = func(t netease.Track) []lyrics.Line {
 		if !moreWordsOn.Load() {
 			return nil
 		}
-		return findMoreWords(id)
+		artists := make([]string, len(t.Artists))
+		for i, ar := range t.Artists {
+			artists[i] = ar.Name
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		lines, _ := findMoreWords(ctx, wordlyrics.Song{ID: t.ID, Name: t.Name, Artists: artists, Length: time.Duration(t.Duration) * time.Millisecond})
+		return lines
 	}
 }

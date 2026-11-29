@@ -58,6 +58,7 @@ type Privilege struct {
 	ID int64 `json:"id"`
 	St int   `json:"st"` // below 0: taken down
 	Pl int   `json:"pl"` // the best bit rate the listener may play; 0 for none
+	Cs bool  `json:"cs"` // the listener's own uploaded song
 }
 
 // withPrivileges gives tracks their privileges, matched by ID.

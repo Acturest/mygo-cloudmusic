@@ -61,7 +61,7 @@ type settings struct {
 	LyricGlowLevel float64 `json:"lyricGlowLevel"`
 	// MoreWords looks for word-timed lyrics elsewhere where NetEase has
 	// only line-timed ones.
-	MoreWords bool `json:"moreWords,omitempty"`
+	MoreWords bool `json:"moreWords"`
 	// LyricsStage shows lyrics on the stage, Folia's style, in Now
 	// Playing, rather than scrolling.
 	LyricsStage bool `json:"lyricsStage"`
@@ -154,7 +154,7 @@ const (
 )
 
 func defaultSettings() settings {
-	return settings{NotchActivity: true, Quality: "exhigh", Appearance: "system", Volume: 0.8, VolumeStep: 10, LyricScale: 1, LyricTilt: 0.5, LyricBounce: 0.5, LyricBlur: true, LyricBlurLevel: 0.5, LyricGlow: true, LyricGlowLevel: 0.5, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, OtherCacheMB: 200, Effects: neutralEffectSettings(),
+	return settings{NotchActivity: true, Quality: "exhigh", Appearance: "system", Volume: 0.8, VolumeStep: 10, LyricScale: 1, LyricTilt: 0.5, LyricBounce: 0.5, LyricBlur: true, LyricBlurLevel: 0.5, LyricGlow: true, LyricGlowLevel: 0.5, MoreWords: true, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, OtherCacheMB: 200, Effects: neutralEffectSettings(),
 		VinylHiss: 0.10, VinylRumble: 0.35, VinylCrackle: 1, VinylHum: 1, VinylCrackleProb: 0.15}
 }
 

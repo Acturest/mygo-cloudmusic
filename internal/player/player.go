@@ -36,12 +36,13 @@ const (
 // loading happens on goroutines, whose results post brings back there.
 // MoreWords, if set, finds word-timed lyrics of a song elsewhere, for the
 // songs NetEase times only by line.
-var MoreWords func(id int64) []lyrics.Line
+var MoreWords func(t netease.Track) []lyrics.Line
 
-// timedWords reports whether any line of lines has its words timed.
+// timedWords reports whether any line of lines has words timed by its
+// source, rather than spread evenly over the line's time.
 func timedWords(lines []lyrics.Line) bool {
 	for i := range lines {
-		if len(lines[i].Words) > 0 {
+		if lines[i].Timed {
 			return true
 		}
 	}
@@ -740,11 +741,17 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 		var lines []lyrics.Line
 		if err == nil {
 			lines = lyrics.BuildWith(lrc, trans, roma, yrc)
-			// Timed only by line: word-timed lyrics from elsewhere may do.
-			if MoreWords != nil && len(lines) > 0 && !timedWords(lines) {
-				if more := MoreWords(t.ID); len(more) > 0 {
-					lines = more
-				}
+		}
+		// Timed only by line, or a cloud song NetEase has no lyrics of:
+		// word-timed lyrics from elsewhere may do, keeping the translations
+		// NetEase has.
+		found := len(lines) > 0 && !timedWords(lines)
+		if len(lines) == 0 && t.Privilege != nil {
+			found = t.Privilege.Cs
+		}
+		if MoreWords != nil && t.ID > 0 && t.ProgramID == 0 && found {
+			if more := MoreWords(t); len(more) > 0 {
+				lines = lyrics.KeepTranslations(more, lines)
 			}
 		}
 		p.post(func() {
