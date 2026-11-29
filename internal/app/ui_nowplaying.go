@@ -457,16 +457,36 @@ func (a *app) lyricsPane(c *ui.Context, tr *netease.Track, h float32) {
 		a.lyricTrack, a.lyricAt = tr.ID, -2
 		a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
 	}
+	beforeY := a.lyricScroll.Y
 	lag := a.lyricGlide.step(c, &a.lyricScroll)
 
-	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, h*0.5, 0)
+	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, h*0.5, 0).Font(a.lyricFontFamily())
 	dim, quiet := a.quietShown(c, scroll, tr, lines, loaded)
 	if dim > 0.98 {
 		// Under the hot comment, gone, not drawn faint.
 		scroll.Invisible()
 	}
 	defer a.quietCard(c, dim, h*0.18)
-	a.timedLines(c, scroll, lines, pos, cur, lag, linesStyle{size: 30 * a.lyricScale(), weight: 800, lineHeight: 1.25, quiet: quiet}, nil)
+	st := linesStyle{size: 30 * a.lyricScale(), weight: 800, lineHeight: 1.25, quiet: quiet, edges: !a.settings.LyricPerspective}
+	if a.settings.LyricPerspective {
+		st.tilt = 2 * clamp01(float32(a.settings.LyricTilt))
+		if !c.Preferences().ReduceMotion {
+			st.bounce = clamp01(float32(a.settings.LyricBounce))
+		}
+	}
+	if box := scroll.LayoutBounds(); st.tilt > 0 && box.H > 0 {
+		// The sung line passes through the rightmost point of the arc.
+		st.focusY = max(1, min(box.H, h*0.53-box.Y))
+		st.arcY = box.Y + st.focusY + lag + a.lyricScroll.Y - beforeY
+		st.arcInset, st.arcRadius = min(125, box.W*0.17), box.H*0.82
+		scroll.Padding(st.focusY, 8+st.arcInset*st.tilt, max(h*0.5, box.H-st.focusY), 0).
+			TransformOrigin(0, st.focusY/box.H).RotateY(-19 * st.tilt).Perspective(max(700, box.W*2.7))
+	}
+	// The perspective lyrics blur as they always did; the regular view
+	// as the listener chose.
+	st.blurLevel = clamp01(float32(a.settings.LyricBlurLevel))
+	st.blur = (st.focusY > 0 || a.settings.LyricBlur) && st.blurLevel > 0
+	a.timedLines(c, scroll, lines, pos, cur, lag, st, nil)
 }
 
 // linesStyle is how timedLines sets its lines: the size, weight and
@@ -475,7 +495,64 @@ type linesStyle struct {
 	size       float32
 	weight     int
 	lineHeight float32
+	focusY     float32 // the sung line's anchor in the pane, or 0 for the flat list
+	blur       bool    // the lines other than the one sung are blurred
+	blurLevel  float32 // how much, 0 to 1, 0.5 as designed
+	edges      bool    // lines fade as they near the pane's top and foot
+	arcY       float32 // the arc's center, in the previous layout's coordinates
+	arcInset   float32 // horizontal room reserved for the arc's rightmost point
+	arcRadius  float32
+	tilt       float32 // 1 preserves the arc as designed, 0 uses the flat layout
+	bounce     float32 // the strength of the scroll's overshoot
 	quiet      bool
+}
+
+// npLyricEdge is how far into the pane a line fades, in the flat view.
+const npLyricEdge = 64
+
+// easeRange is how far v has come from lo to hi, held between 0 and 1.
+func easeRange(v, lo, hi float32) float32 {
+	if hi <= lo {
+		return 1
+	}
+	return clamp01((v - lo) / (hi - lo))
+}
+
+// lineAura is how strongly the line sung glows, in the alpha of its light.
+const lineAura = 0.62
+
+// lyricGlow is the line sung again in light, blurred around it, as far as
+// it has been sung where it has words: nothing glows ahead of the singer.
+func (a *app) lyricGlow(c *ui.Context, l lyrics.Line, pos time.Duration, st linesStyle) {
+	gain := float32(a.settings.LyricGlowLevel) * 2
+	aura := lineAura * gain
+	color := white.Mix(a.pal.accent, 0.4)
+	var glow ui.Element
+	if len(l.Words) > 0 {
+		if pos < l.Words[0].Start {
+			return
+		}
+		glow = ui.RichText(c.Key("glow")).Children(func() {
+			for wi, wd := range l.Words {
+				if pos < wd.Start {
+					break
+				}
+				lit := clamp01(float32((pos - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
+				v := aura * lit
+				ui.Text(c.Key(wi), wd.Text).TextColor(color.Alpha(max(min(v, 1), 0.02)))
+			}
+		})
+	} else {
+		glow = ui.Text(c.Key("glow"), l.Text).TextColor(color.Alpha(max(min(aura, 1), 0.02)))
+	}
+	glow.Absolute().Top(0).Left(0).Right(0).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).
+		LetterSpacing(-0.4).Blur(st.size * 0.22).PassThrough()
+}
+
+// lyricFocus records the layout inputs that can move the line relative to
+// the arc, so the lyrics scroll again when one of them changes.
+type lyricFocus struct {
+	y, height, size, tilt float32
 }
 
 // timedLines fills scroll with lines that follow the track playing at
@@ -486,35 +563,70 @@ type linesStyle struct {
 func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, pos time.Duration, cur int, lag float32, st linesStyle, foot func()) {
 	pl := a.pl
 	var active ui.Element
+	view := scroll.LayoutBounds()
 	scroll.Children(func() {
 		ui.Column(c).Gap(6).Translate(0, -lag).Children(func() {
 			for i, l := range lines {
 				line := ui.ButtonBase(c.Key(i)).Column().AlignItems(ui.Start).Padding(10, 12).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
 				on := i == cur
+				hovered := line.Hovered()
 				alpha := float32(0.28)
 				if on {
 					alpha = 1
-				} else if line.Hovered() {
+				} else if hovered {
 					alpha = 0.55
+				}
+				// Farther from the line sung, fainter and more blurred.
+				blur := float32(0)
+				if st.blur && cur >= 0 && !on && !hovered && !line.FocusVisible() {
+					distance := abs32(float32(i - cur))
+					alpha *= 1 - 0.5*clamp01((distance-1)/4)
+					k := 2 * st.blurLevel
+					blur = min(4*k, 0.9*distance*k)
 				}
 				if st.quiet {
 					// Nearly gone under a hot comment.
 					alpha *= quietFaded
 				}
-				if line.Hovered() {
+				if b := line.LayoutBounds(); st.edges && view.H > 0 && b.H > 0 {
+					// Where it is in the pane, as it shows, held back by lag.
+					mid := b.Y + b.H/2 - lag - view.Y
+					edge := min(easeRange(mid, 0, npLyricEdge), easeRange(view.H-mid, 0, npLyricEdge))
+					if edge < 1 {
+						line.Opacity(edge)
+					}
+				}
+				if hovered {
 					line.Background(white.Alpha(0.06))
 				}
 				scale := float32(0.94)
 				if on {
 					scale = 1
 				}
-				line.TransformOrigin(0, 0.5).AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.1}})
+				line.TransformOrigin(0, 0.5)
+				if b := line.LayoutBounds(); st.arcRadius > 0 && b.H > 0 {
+					// The left end follows a circle; the line turns gently
+					// outward with its radius as the lyrics roll past.
+					r := st.arcRadius
+					dy := b.Y + b.H/2 - st.arcY
+					dy = max(-0.8*r, min(0.8*r, dy))
+					dx := float32(math.Sqrt(float64(r*r - dy*dy)))
+					angle := float32(math.Atan2(float64(dy), float64(dx))) * (0.45 * 180 / math.Pi)
+					line.Rotate(angle*st.tilt).Translate(max(0, st.arcInset-(r-dx))*st.tilt, 0)
+				}
+				line.AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.1}})
 				line.Children(func() {
 					// The line fades as a pose, in frames that only paint, rather
 					// than building the view at the display's rate as it does.
 					text := ui.Column(c).AlignItems(ui.Start).Gap(6)
 					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
+					if st.blur {
+						text.Blur(text.AnimateTo("depth", blur, ui.Animation{Duration: 300 * time.Millisecond}))
+					}
 					text.Children(func() {
+						if on && a.settings.LyricGlow && !st.quiet {
+							a.lyricGlow(c, l, pos, st)
+						}
 						if on && len(l.Words) > 0 {
 							// The line sung lights up word by word as it is sung.
 							ui.RichText(c.Key("words")).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(-0.4).Children(func() {
@@ -568,20 +680,32 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 			foot()
 		}
 	})
-	// Bring the line sung to a third of the way down, once it changed.
+	box := scroll.LayoutBounds()
+	// A new layout (the type size, the arc's tilt, the pane) moves the line
+	// sung against the arc: scroll to it again.
+	focus := lyricFocus{st.focusY, box.H, st.size, st.tilt}
+	if focus != a.lyricGlide.focus {
+		a.lyricGlide.focus = focus
+		a.lyricAt = -2
+		c.AnimationFrame()
+		return
+	}
+	// Bring the line sung to the center of the arc, or a third of the way down.
 	if cur != a.lyricAt {
-		box := scroll.Bounds()
 		target := float32(0)
 		if active.Valid() {
 			// Where the glide is going, without where it still is.
 			if lb := active.LayoutBounds(); lb.H > 0 && box.H > 0 {
 				target = lb.Y - box.Y + a.lyricScroll.Y - box.H*0.3
+				if st.focusY > 0 {
+					target = lb.Y + lb.H/2 - box.Y + a.lyricScroll.Y - st.focusY
+				}
 			} else {
 				return // not laid out yet: the next frame scrolls
 			}
 		}
 		a.lyricAt = cur
-		a.lyricGlide.to(c, &a.lyricScroll, min(max(0, target), a.lyricScroll.MaxY))
+		a.lyricGlide.to(c, &a.lyricScroll, min(max(0, target), a.lyricScroll.MaxY), st.bounce)
 	}
 }
 
@@ -595,9 +719,12 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 // half a pixel.
 type lyricGlide struct {
 	on bool
-	// The lag t after start: (a + b·t)·e^(−ωt), in DIPs.
-	a, b  float64
-	start time.Time
+	// The lag t after start: (a·cos(ωt) + b·sin(ωt))·e^(−decay·t), in
+	// DIPs; frequency 0 makes it the critically damped (a + b·t)·e^(−ωt).
+	a, b, decay, frequency float64
+	start                  time.Time
+	// focus is the layout the lyrics last scrolled for.
+	focus lyricFocus
 	// The offset it goes to, set in the next frame (pending), with the lag
 	// that holds the lines back from it: the layout of the frame that
 	// chose it takes the offset too, the lines built without the lag.
@@ -616,20 +743,35 @@ func (g *lyricGlide) at(now time.Time) (lag, v float64) {
 		return 0, 0
 	}
 	t := now.Sub(g.start).Seconds()
-	e := math.Exp(-lyricOmega * t)
-	return (g.a + g.b*t) * e, (g.b - lyricOmega*(g.a+g.b*t)) * e
+	e := math.Exp(-g.decay * t)
+	if g.frequency == 0 {
+		lag = g.a + g.b*t
+		return lag * e, (g.b - g.decay*lag) * e
+	}
+	sin, cos := math.Sincos(g.frequency * t)
+	lag = g.a*cos + g.b*sin
+	return lag * e, (g.frequency*(g.b*cos-g.a*sin) - g.decay*lag) * e
 }
 
 // to scrolls s to target from the next frame, gliding from where it
 // shows, at the speed it went if it was on its way.
-func (g *lyricGlide) to(c *ui.Context, s *ui.ScrollState, target float32) {
+func (g *lyricGlide) to(c *ui.Context, s *ui.ScrollState, target, bounce float32) {
 	now := c.Now()
 	lag, v := g.at(now)
 	shown := float64(s.Y) + lag
 	g.target, g.pending = target, true
 	g.on = !c.Preferences().ReduceMotion
 	g.start, g.a = now, shown-float64(target)
-	g.b = v + lyricOmega*g.a
+	// Long seeks should land gently as well: limit the bounce of a jump
+	// across many lines without changing the speed of ordinary changes.
+	strength := float64(bounce) * 220 / max(220, math.Abs(g.a))
+	ratio := 1 - 0.45*strength
+	g.decay = lyricOmega * ratio
+	g.frequency = lyricOmega * math.Sqrt(1-ratio*ratio)
+	g.b = v + g.decay*g.a
+	if g.frequency > 0 {
+		g.b /= g.frequency
+	}
 	c.AnimationFrame()
 }
 

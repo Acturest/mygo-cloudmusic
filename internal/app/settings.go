@@ -28,9 +28,11 @@ type settings struct {
 	Quality string `json:"quality"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
-	// Font is the family text is set in: empty for the system's, or
-	// fontSweiSpring for the app's own (fonts.go).
+	// Font is the family the interface is set in: empty for the default,
+	// or fontSweiSpring for the app's own (fonts.go).
 	Font string `json:"font,omitempty"`
+	// LyricFont is the font of the lyrics: empty follows the interface's.
+	LyricFont string `json:"lyricFont,omitempty"`
 	// Smoke makes the progress bars comets trailing smoke as music plays,
 	// for a few percent of a core: the listener turns it on.
 	Smoke bool `json:"smoke"`
@@ -39,6 +41,24 @@ type settings struct {
 	// LyricUnder is what the lyrics show under their original lines: the
 	// translation (0), the romanization (1), or nothing (2).
 	LyricUnder int `json:"lyricUnder,omitempty"`
+	// LyricPerspective lays the lyrics on an arc in Now Playing, the line
+	// sung centered, the others along it above and below.
+	LyricPerspective bool `json:"lyricPerspective,omitempty"`
+	// LyricTilt is how strongly that arc bends, 0 to 1; 0.5 as designed.
+	LyricTilt float64 `json:"lyricTilt"`
+	// LyricBounce is how far the scroll to a line overshoots, 0 to 1.
+	LyricBounce float64 `json:"lyricBounce"`
+	// LyricBlur blurs the lines other than the one sung, the more the
+	// farther they are, as the perspective lyrics always did.
+	LyricBlur bool `json:"lyricBlur"`
+	// LyricBlurLevel is how strongly those lines blur, 0 to 1; 0.5 as
+	// designed. Zero is meaningful.
+	LyricBlurLevel float64 `json:"lyricBlurLevel"`
+	// LyricGlow lights the line sung, a soft aura around what has been
+	// sung, as iOS's lyrics have it.
+	LyricGlow bool `json:"lyricGlow"`
+	// LyricGlowLevel is how strongly it glows, 0 to 1; 0.5 as designed.
+	LyricGlowLevel float64 `json:"lyricGlowLevel"`
 	// MoreWords looks for word-timed lyrics elsewhere where NetEase has
 	// only line-timed ones.
 	MoreWords bool `json:"moreWords,omitempty"`
@@ -134,7 +154,7 @@ const (
 )
 
 func defaultSettings() settings {
-	return settings{NotchActivity: true, Quality: "exhigh", Appearance: "system", Volume: 0.8, VolumeStep: 10, LyricScale: 1, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, OtherCacheMB: 200, Effects: neutralEffectSettings(),
+	return settings{NotchActivity: true, Quality: "exhigh", Appearance: "system", Volume: 0.8, VolumeStep: 10, LyricScale: 1, LyricTilt: 0.5, LyricBounce: 0.5, LyricBlur: true, LyricBlurLevel: 0.5, LyricGlow: true, LyricGlowLevel: 0.5, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, OtherCacheMB: 200, Effects: neutralEffectSettings(),
 		VinylHiss: 0.10, VinylRumble: 0.35, VinylCrackle: 1, VinylHum: 1, VinylCrackleProb: 0.15}
 }
 

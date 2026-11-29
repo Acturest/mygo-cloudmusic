@@ -174,7 +174,7 @@ func (a *app) stage(c *ui.Context, tr *netease.Track, accent ui.Color) {
 // stageFoot shows the translation of the line being sung, and the one
 // coming next, along the foot.
 func (a *app) stageFoot(c *ui.Context, lines []lyrics.Line, cur int) {
-	ui.Column(c).Absolute().Left(0).Right(0).Bottom(stageBarHeight + 24).AlignItems(ui.Center).Gap(8).PassThrough().Children(func() {
+	ui.Column(c).Absolute().Left(0).Right(0).Bottom(stageBarHeight + 24).AlignItems(ui.Center).Gap(8).PassThrough().Font(a.lyricFontFamily()).Children(func() {
 		if cur >= 0 && lines[cur].Translation != "" {
 			ui.Text(c.Key("translation"), lines[cur].Translation).FontSize(18).FontWeight(600).TextColor(white.Alpha(0.72)).TextAlign(ui.Center)
 		}
@@ -226,7 +226,7 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 		a.partitaLine(c, l, pos, f, h, fade, accent)
 		return
 	case "tilt":
-		tiltLine(c, l, pos, w, fade, accent, a.settings.StageSparks)
+		tiltLine(c, l, pos, w, fade, accent, a.settings.StageSparks, a.lyricFontFamily())
 		return
 	case "cadenza":
 		a.cadenzaLine(c, l, pos, f, w, h, fade, accent)
@@ -291,7 +291,7 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 		// 心象 swells the word it is singing.
 		scale *= 1 + 0.045*float32(math.Sin(5*float64(since)))
 	}
-	box := ui.Box(c).MarginEnd(s.margin).Translate(x, y).Rotate(rotate).Scale(scale, scale).Opacity(opacity)
+	box := ui.Box(c).MarginEnd(s.margin).Translate(x, y).Rotate(rotate).Scale(scale, scale).Opacity(opacity).Font(a.lyricFontFamily())
 	box.Children(func() {
 		text := ui.Text(c.Key("body"), word.Text).FontSize(f).FontWeight(800).NoWrap().TextColor(color)
 		if blur > 0.3 {

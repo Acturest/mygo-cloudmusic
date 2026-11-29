@@ -261,6 +261,9 @@ func Run() error {
 	}
 	moveOldData()
 	a.settings = loadSettings()
+	// What Windows picks for Han characters follows the language the app
+	// is written in: without this it takes English and Japanese glyphs.
+	mygo.App.SetLanguages(appLanguage)
 	if !a.settings.MultiInstance {
 		// One instance: a later launch asks this one to show its window
 		// and exits, rather than opening another player over it. The

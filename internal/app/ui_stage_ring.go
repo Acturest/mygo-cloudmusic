@@ -332,6 +332,7 @@ func (a *app) claddaghRing(c *ui.Context, lines []lyrics.Line, cur int, pos time
 				alpha:   alpha,
 				radius:  radius * px,
 				chorus:  line.Chorus,
+				family:  a.lyricFontFamily(),
 			}, white, accent, idx*manyIndex+i)
 		}
 	}
@@ -347,6 +348,7 @@ type ringFace struct {
 	width   float32
 	height  float32
 	font    float32
+	family  string
 	tilt    float32
 	scale   float32
 	opacity float32
@@ -365,7 +367,7 @@ func ringDrawGlyph(c *ui.Context, fc ringFace, primary, accent ui.Color, key int
 	}
 	place := func(k int, col ui.Color, blur float32) {
 		t := ui.Text(c.Key(k), fc.text).Absolute().Left(fc.cx).Top(fc.cy).
-			Scale(fc.scale, fc.scale).Rotate(fc.tilt).
+			Font(fc.family).Scale(fc.scale, fc.scale).Rotate(fc.tilt).
 			Translate(-fc.width/2, -fc.height/2).
 			FontSize(fc.font).FontWeight(ringWeight).NoWrap().
 			LetterSpacing(fc.font * ringLetterEm).TextColor(col).Opacity(fc.opacity)

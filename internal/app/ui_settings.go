@@ -76,7 +76,7 @@ func (a *app) settingsPages() []settingsPage {
 	pages := []settingsPage{
 		{"账号", iconUser, "登录 二维码 登出 网易云", a.settingsAccount},
 		{"播放", iconPlay, "音质 音量 滚轮 音量均衡 特效器", a.settingsPlayback},
-		{"歌词", iconLyrics, "原文下 意译 音译 逐字 字号 其他来源", a.settingsLyrics},
+		{"歌词", iconLyrics, "原文下 意译 音译 排版 透视 倾斜 回弹 模糊 微光 逐字 字号 其他来源", a.settingsLyrics},
 		{"外观", iconTheme, "配色 深浅色 列表 封面 黑胶 字体 特效 烟雾", a.settingsAppearance},
 		{"侧栏", iconSidebar, "显示 隐藏 排序 项目 歌单", a.settingsSidebar},
 		{"缓存", iconCache, "位置 歌曲 缓存 上限 清理 其它缓存", a.settingsCache},
@@ -152,6 +152,20 @@ func (a *app) settingsSearchField(c *ui.Context, p palette) {
 				}
 			}
 		}
+	})
+}
+
+// settingsSlider is a settings row whose control is a 0 to 1 slider, with
+// how far it is set beside it.
+func (a *app) settingsSlider(c *ui.Context, p palette, key, label, desc string, value *float64) {
+	a.settingsRow(c, p, label, desc, func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			sl := a.effectSlider(c, key, value, 0, 1, label, p).Grow(0).Width(180)
+			ui.Textf(c, "%d%%", int(*value*100+0.5)).FontSize(12).TextColor(p.muted).Width(40).TextAlign(ui.End)
+			if sl.Changed() {
+				a.changed()
+			}
+		})
 	})
 }
 
@@ -252,6 +266,32 @@ func (a *app) settingsLyrics(c *ui.Context, p palette) {
 			})
 		})
 	})
+	a.settingsGroup(c, p, "歌词排版", func() {
+		a.settingsRow(c, p, "歌词排版", "滚动，或正在唱的一句居中、上下沿圆弧排开的透视", func() {
+			mode := 0
+			if s.LyricPerspective {
+				mode = 1
+			}
+			if segmented(c.Key("lyric-layout"), &mode, "滚动", "透视") {
+				s.LyricPerspective = mode == 1
+				a.changed()
+			}
+		})
+		a.settingsSlider(c, p, "lyric-tilt", "倾斜度", "0% 为直上直下；只对透视有效", &s.LyricTilt)
+		a.settingsSlider(c, p, "lyric-bounce", "回弹强度", "0% 为平滑滚动；只对透视有效", &s.LyricBounce)
+		a.settingsRow(c, p, "模糊其余歌词", "离正在唱的一句越远，其余歌词越模糊", func() {
+			sw := ui.Switch(c.Key("lyric-blur"), &s.LyricBlur).Label("模糊其余歌词")
+			sw.OnClick(func() { a.changed() })
+		})
+		a.settingsSlider(c, p, "lyric-blur-level", "模糊强度", "0% 为不模糊，50% 为默认", &s.LyricBlurLevel)
+	})
+	a.settingsGroup(c, p, "效果", func() {
+		a.settingsRow(c, p, "微光", "正在唱的一句，已唱过的部分透出一层柔光", func() {
+			sw := ui.Switch(c.Key("lyric-glow"), &s.LyricGlow).Label("微光")
+			sw.OnClick(func() { a.changed() })
+		})
+		a.settingsSlider(c, p, "lyric-glow-level", "微光强度", "0% 为不发光，50% 为默认", &s.LyricGlowLevel)
+	})
 	a.settingsGroup(c, p, "字号", func() {
 		a.settingsRow(c, p, "歌词字号", "播放页歌词的大小", func() {
 			scales := []float64{0.8, 0.9, 1, 1.1, 1.2, 1.3}
@@ -317,16 +357,35 @@ func (a *app) settingsAppearance(c *ui.Context, p palette) {
 				}
 			}
 		})
-		a.settingsRow(c, p, "字体", "歌词与界面的字体；内置的 獅尾四季春加糖 是一款衬线字体", func() {
-			labels := []string{"系统默认", "獅尾四季春加糖 SC"}
+		a.settingsRow(c, p, "界面字体", "界面与评论使用的字体；内置的 獅尾四季春加糖 是一款衬线字体", func() {
+			labels := []string{"默认", "獅尾四季春加糖 SC"}
 			chosen := labels[0]
 			if s.Font == fontSweiSpring {
 				chosen = labels[1]
 			}
-			if ui.Select(c.Key("font"), &chosen, labels).Label("字体").Width(190).Changed() {
+			if ui.Select(c.Key("font"), &chosen, labels).Label("界面字体").Width(190).Changed() {
 				s.Font = ""
 				if chosen == labels[1] {
 					s.Font = fontSweiSpring
+				}
+				a.changed()
+			}
+		})
+		a.settingsRow(c, p, "歌词字体", "播放页歌词使用的字体，默认跟随界面字体", func() {
+			labels := []string{"跟随界面字体", "默认", "獅尾四季春加糖 SC"}
+			chosen := labels[0]
+			switch s.LyricFont {
+			case fontDefault:
+				chosen = labels[1]
+			case fontSweiSpring:
+				chosen = labels[2]
+			}
+			if ui.Select(c.Key("lyric-font"), &chosen, labels).Label("歌词字体").Width(160).Changed() {
+				s.LyricFont = ""
+				if chosen == labels[1] {
+					s.LyricFont = fontDefault
+				} else if chosen == labels[2] {
+					s.LyricFont = fontSweiSpring
 				}
 				a.changed()
 			}
