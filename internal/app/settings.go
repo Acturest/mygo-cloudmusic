@@ -76,8 +76,14 @@ type settings struct {
 	SideOrder  []string `json:"sideOrder,omitempty"`
 	SideHidden []string `json:"sideHidden,omitempty"`
 	// PlaylistOrder is the listener's own playlists as last listened to, by
-	// NetEase's id, the liked songs first whatever it says.
+	// NetEase's id, the liked songs first whatever it says; SavedOrder and
+	// AlbumOrder do the same for the saved playlists and albums.
 	PlaylistOrder []int64 `json:"playlistOrder,omitempty"`
+	SavedOrder    []int64 `json:"savedOrder,omitempty"`
+	AlbumOrder    []int64 `json:"albumOrder,omitempty"`
+	// SideExpandAll shows every playlist and album in the sidebar, rather
+	// than the first few with a fold.
+	SideExpandAll bool `json:"sideExpandAll"`
 	// OtherCacheMB is how many megabytes the caches besides the songs may
 	// take, 1 GB at most.
 	OtherCacheMB int `json:"otherCacheMB,omitempty"`

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"runtime"
 	"time"
 
@@ -336,7 +337,7 @@ func (a *app) menuItem(c *ui.Context, icon *ui.SVG, label, shortcut string) ui.E
 // myPlaylists lists the listener's playlists under a header that opens
 // and closes them: those they made, if mine, with a button to make one
 // and a menu to rename them, or else with a menu to unsave them.
-func (a *app) myPlaylists(c *ui.Context, title string, lists []netease.Playlist, mine bool, collapsed *bool) {
+func (a *app) myPlaylists(c *ui.Context, title string, lists []netease.Playlist, mine bool, collapsed, expanded *bool) {
 	if len(lists) == 0 {
 		return
 	}
@@ -366,7 +367,14 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []netease.Playlist,
 	if *collapsed {
 		return
 	}
-	for i := range lists {
+	limit, more := len(lists), false
+	if !a.settings.SideExpandAll && len(lists) > 8 {
+		more = true
+		if !*expanded {
+			limit = 8
+		}
+	}
+	for i := 0; i < limit; i++ {
 		pl := &lists[i]
 		selected := a.route.page == pagePlaylist && a.route.id == pl.ID && !a.nowPlaying
 		b := ui.ButtonBase(c.Key(pl.ID)).Height(34).PaddingX(8).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(pl.Name)
@@ -401,5 +409,30 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []netease.Playlist,
 		if b.Clicked() {
 			a.open(route{page: pagePlaylist, id: pl.ID})
 		}
+	}
+	if more {
+		a.sideMore(c, "more-"+title, len(lists), expanded)
+	}
+}
+
+// sideMore is the row under a sidebar list that shows the rest of it, or
+// folds it back to the first eight.
+func (a *app) sideMore(c *ui.Context, key string, n int, expanded *bool) {
+	p := a.pal
+	label := fmt.Sprintf("展开全部 %d", n)
+	if *expanded {
+		label = "收起"
+	}
+	b := ui.ButtonBase(c.Key(key)).Height(30).PaddingX(8).Gap(6).Radius(8).
+		AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
+	if b.Hovered() {
+		b.Background(p.hover)
+	}
+	b.Children(func() {
+		ui.Text(c, label).FontSize(12.5).TextColor(p.muted)
+		ui.Icon(c, iconDown).Size(12, 12).TextColor(p.faint)
+	})
+	if b.Clicked() {
+		*expanded = !*expanded
 	}
 }

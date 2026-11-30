@@ -79,7 +79,7 @@ func (a *app) settingsPages() []settingsPage {
 		{"播放", iconPlay, "音质 音量 滚轮 音量均衡 特效器", 1, a.settingsPlayback},
 		{"歌词", iconLyrics, "原文下 意译 音译 排版 透视 倾斜 回弹 模糊 微光 逐字 字号 其他来源", 1, a.settingsLyrics},
 		{"外观", iconTheme, "配色 深浅色 列表 封面 黑胶 字体 特效 烟雾", 2, a.settingsAppearance},
-		{"侧栏", iconSidebar, "显示 隐藏 排序 项目 歌单", 2, a.settingsSidebar},
+		{"侧栏", iconSidebar, "显示 隐藏 排序 全部展开 项目 歌单 专辑", 2, a.settingsSidebar},
 		{"缓存", iconCache, "位置 歌曲 缓存 上限 清理 其它缓存", 3, a.settingsCache},
 		{"通用", iconSliders, "多开 更新 听歌打卡", 3, a.settingsGeneral},
 	}
@@ -496,7 +496,15 @@ func (a *app) settingsPlayback(c *ui.Context, p palette) {
 
 // settingsSidebar is what the sidebar shows, and in what order.
 func (a *app) settingsSidebar(c *ui.Context, p palette) {
+	s := &a.settings
 	a.settingsTitle(c, p, "侧栏", "侧边栏显示的内容与顺序")
+	a.settingsGroup(c, p, "", func() {
+		a.settingsRow(c, p, "全部展开", "侧边栏的歌单与专辑一次列出全部，不只显示前 8 个", func() {
+			if ui.Switch(c.Key("side-expand-all"), &s.SideExpandAll).Label("全部展开").Changed() {
+				a.changed()
+			}
+		})
+	})
 	a.settingsGroup(c, p, "", func() {
 		order := a.settings.sideOrder()
 		for i, id := range order {

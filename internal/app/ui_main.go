@@ -224,9 +224,9 @@ func (a *app) sidebar(c *ui.Context) {
 				case "recent":
 					a.navItem(c, it.icon, it.label, route{page: pageRecent})
 				case "mine":
-					a.myPlaylists(c, it.label, a.mine, true, &a.mineCollapsed)
+					a.myPlaylists(c, it.label, a.mine, true, &a.mineCollapsed, &a.mineExpanded)
 				case "saved":
-					a.myPlaylists(c, it.label, a.saved, false, &a.savedCollapsed)
+					a.myPlaylists(c, it.label, a.saved, false, &a.savedCollapsed, &a.savedExpanded)
 				case "albums":
 					a.myAlbumsSection(c)
 				}

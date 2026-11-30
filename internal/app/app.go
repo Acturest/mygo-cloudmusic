@@ -73,8 +73,10 @@ type app struct {
 	profile     *netease.Profile
 	mine, saved []netease.Playlist // the listener's playlists: made, and saved
 	myAlbums    albumsState        // the albums the listener saved
-	// albumsCollapsed is whether the sidebar's saved albums are folded.
+	// albumsCollapsed is whether the sidebar's saved albums are folded;
+	// albumsExpanded, whether they all show rather than the first eight.
 	albumsCollapsed bool
+	albumsExpanded  bool
 	cloud           cloudState         // the listener's music cloud drive
 	savingPl        map[int64]bool     // the playlists whose saving or its end is on its way
 	recPlaylists    []netease.Playlist // the day's playlists picked for the listener
@@ -136,6 +138,9 @@ type app struct {
 	scrolled   route // the page trackList and pageScroll are of
 
 	mineCollapsed, savedCollapsed bool
+	// The sidebar lists show all their playlists or albums while these are
+	// set; else the first eight, with a fold under them.
+	mineExpanded, savedExpanded bool
 
 	query       string
 	searchBox   ui.Handle

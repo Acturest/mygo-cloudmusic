@@ -41,6 +41,7 @@ func (a *app) loadMyAlbums(again bool) {
 				return
 			}
 			s.albums, s.err = albums, ""
+			a.orderAlbums()
 		})
 	}()
 }
@@ -88,8 +89,18 @@ func (a *app) myAlbumsSection(c *ui.Context) {
 	case s.loading && !s.loaded:
 		ui.Text(c, "正在读取…").FontSize(12).TextColor(p.faint).Padding(6, 10)
 	default:
-		for i := range s.albums {
+		limit, more := len(s.albums), false
+		if !a.settings.SideExpandAll && len(s.albums) > 8 {
+			more = true
+			if !a.albumsExpanded {
+				limit = 8
+			}
+		}
+		for i := 0; i < limit; i++ {
 			a.albumRow(c, &s.albums[i])
+		}
+		if more {
+			a.sideMore(c, "more-albums", len(s.albums), &a.albumsExpanded)
 		}
 	}
 }

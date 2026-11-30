@@ -37,9 +37,12 @@ var (
 // they were picked on, so that the play log says where the listen came from.
 func (a *app) play(tracks []netease.Track, start int, source string, sourceID int64) {
 	a.pl.PlayQueueFrom(tracks, start, source, sourceID)
-	// The playlist just listened to goes under the liked songs.
-	if source == "list" && sourceID > 0 {
+	// The playlist or album just listened to goes to the top of its list.
+	switch {
+	case source == "list" && sourceID > 0:
 		a.playlistPlayed(sourceID)
+	case source == "album" && sourceID > 0:
+		a.albumPlayed(sourceID)
 	}
 }
 
