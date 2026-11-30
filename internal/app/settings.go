@@ -75,6 +75,9 @@ type settings struct {
 	// the items it doesn't show, 为你推荐 always among them.
 	SideOrder  []string `json:"sideOrder,omitempty"`
 	SideHidden []string `json:"sideHidden,omitempty"`
+	// PlaylistOrder is the listener's own playlists as last listened to, by
+	// NetEase's id, the liked songs first whatever it says.
+	PlaylistOrder []int64 `json:"playlistOrder,omitempty"`
 	// OtherCacheMB is how many megabytes the caches besides the songs may
 	// take, 1 GB at most.
 	OtherCacheMB int `json:"otherCacheMB,omitempty"`
