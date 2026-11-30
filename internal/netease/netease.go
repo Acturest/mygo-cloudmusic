@@ -273,13 +273,18 @@ func Charts() ([]Playlist, error) {
 	return out, nil
 }
 
-// PlaylistDetail returns a playlist with up to 1000 of its tracks.
+// playlistTrackLimit is far above what an ordinary listener keeps in one
+// playlist; NetEase itself may still cap a list below it.
+const playlistTrackLimit = 10000
+
+// PlaylistDetail returns a playlist with up to playlistTrackLimit of its
+// tracks.
 func PlaylistDetail(id int64) (*Playlist, error) {
 	var res struct {
 		Playlist   Playlist    `json:"playlist"`
 		Privileges []Privilege `json:"privileges"`
 	}
-	q := url.Values{"id": {strconv.FormatInt(id, 10)}, "n": {"1000"}}
+	q := url.Values{"id": {strconv.FormatInt(id, 10)}, "n": {strconv.Itoa(playlistTrackLimit)}}
 	if err := get("/api/v6/playlist/detail", q, &res); err != nil {
 		return nil, err
 	}
@@ -291,7 +296,7 @@ func PlaylistDetail(id int64) (*Playlist, error) {
 	// Long playlists list only their first tracks in full: the rest by id.
 	if len(p.Tracks) < len(p.TrackIDs) {
 		var ids []int64
-		for _, t := range p.TrackIDs[len(p.Tracks):min(len(p.TrackIDs), 1000)] {
+		for _, t := range p.TrackIDs[len(p.Tracks):min(len(p.TrackIDs), playlistTrackLimit)] {
 			ids = append(ids, t.ID)
 		}
 		more, err := SongDetails(ids)
