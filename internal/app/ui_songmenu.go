@@ -62,6 +62,12 @@ func (a *app) songItems(tr *netease.Track, pid int64, extra ...func(m *ui.Menu))
 		if tr.Album.ID != 0 && m.Item("查看专辑："+tr.Album.Name).Chosen() {
 			a.openPage(route{page: pageAlbum, id: tr.Album.ID})
 		}
+		if label, do := a.dislikeKind(tr); do != nil {
+			m.Separator()
+			if m.Item(label).Chosen() {
+				do()
+			}
+		}
 		a.playlistItems(m, tr, pid)
 	}
 }
