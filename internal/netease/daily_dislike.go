@@ -23,6 +23,15 @@ func DailyDislike(id int64) (song Track, ok bool, err error) {
 	if res.Data == nil || res.Data.ID == 0 {
 		return Track{}, false, nil
 	}
+	// The recommendation API may give the replacement only in part: the
+	// song's details have its album and cover too.
+	if details, err := SongDetails([]int64{res.Data.ID}); err == nil {
+		for _, d := range details {
+			if d.ID == res.Data.ID {
+				return d, true, nil
+			}
+		}
+	}
 	songs := []Track{*res.Data}
 	detailPrivileges(songs)
 	return songs[0], true, nil
