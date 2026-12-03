@@ -81,7 +81,7 @@ func (a *app) settingsPages() []settingsPage {
 		{"外观", iconTheme, "配色 深浅色 列表 封面 黑胶 字体 特效 烟雾", 2, a.settingsAppearance},
 		{"侧栏", iconSidebar, "显示 隐藏 排序 全部展开 项目 歌单 专辑", 2, a.settingsSidebar},
 		{"缓存", iconCache, "位置 歌曲 缓存 上限 清理 其它缓存", 3, a.settingsCache},
-		{"通用", iconSliders, "多开 更新 听歌打卡", 3, a.settingsGeneral},
+		{"通用", iconSliders, "多开 更新 听歌打卡 任务栏 预览 控件", 3, a.settingsGeneral},
 	}
 	if a.notch != nil {
 		pages = append(pages, settingsPage{"刘海播放器", iconHeadset, "刘海 显示 播放器", 4, a.settingsNotch})
@@ -682,6 +682,22 @@ func (a *app) settingsGeneral(c *ui.Context, p palette) {
 				a.changed()
 			}
 		})
+		if runtime.GOOS == "windows" {
+			a.settingsRow(c, p, "底部预览窗控件", "任务栏预览下方的按钮：隐藏，极简（上一首、播放、下一首），或完整的五个", func() {
+				modes := [...]string{thumbBarHidden, thumbBarMinimal, thumbBarFull}
+				at := 1
+				for i, m := range modes {
+					if m == s.ThumbBar {
+						at = i
+					}
+				}
+				if segmented(c.Key("thumb-bar"), &at, "隐藏", "极简", "完整") {
+					s.ThumbBar = modes[at]
+					a.changed()
+					a.syncThumbBar()
+				}
+			})
+		}
 		if runtime.GOOS != "darwin" {
 			return
 		}

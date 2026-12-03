@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -80,6 +81,25 @@ func TestSettingsPages(t *testing.T) {
 	}
 	if tt.HasText("缓存位置") {
 		t.Error("the cache page stayed beside the general page")
+	}
+	if runtime.GOOS == "windows" {
+		if !tt.HasText("底部预览窗控件") || !tt.HasText("隐藏") || !tt.HasText("极简") || !tt.HasText("完整") {
+			t.Errorf("the general page has no choice of the preview's buttons: %q", tt.Texts())
+		}
+		if err := tt.Click("完整"); err != nil {
+			t.Fatalf("cannot choose the full toolbar: %v", err)
+		}
+		tt.Frame()
+		if a.settings.ThumbBar != thumbBarFull {
+			t.Errorf("the full toolbar did not keep: %q", a.settings.ThumbBar)
+		}
+		if err := tt.Click("隐藏"); err != nil {
+			t.Fatalf("cannot hide the toolbar: %v", err)
+		}
+		tt.Frame()
+		if a.settings.ThumbBar != thumbBarHidden {
+			t.Errorf("hiding the toolbar did not keep: %q", a.settings.ThumbBar)
+		}
 	}
 }
 

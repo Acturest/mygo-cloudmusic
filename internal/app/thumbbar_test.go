@@ -82,6 +82,36 @@ func TestThumbButtonsFollowThePlayer(t *testing.T) {
 	}
 }
 
+// The settings choose which of the five buttons show: none, the transport's
+// three, or all five.
+func TestThumbBarModes(t *testing.T) {
+	a := newTestApp()
+	want := func(name, mode string, hiddenAt ...int) {
+		t.Helper()
+		a.settings.ThumbBar = mode
+		buttons := a.thumbButtons(a.thumbNow())
+		if len(buttons) != 5 {
+			t.Fatalf("%s: %d buttons, want 5", name, len(buttons))
+		}
+		hidden := map[int]bool{}
+		for _, at := range hiddenAt {
+			hidden[at] = true
+		}
+		for i, b := range buttons {
+			if b.Hidden != hidden[i] {
+				t.Errorf("%s: button %d hidden=%v, want %v", name, i, b.Hidden, hidden[i])
+			}
+		}
+	}
+	want("unset", "", 0, 4)
+	want("minimal", thumbBarMinimal, 0, 4)
+	want("full", thumbBarFull)
+	want("hidden", thumbBarHidden, 0, 1, 2, 3, 4)
+	if got := defaultSettings().ThumbBar; got != thumbBarMinimal {
+		t.Errorf("the default is %q, want minimal", got)
+	}
+}
+
 // The liked heart and the repeat that loops are red; the rest take the
 // preview's color.
 func TestThumbAccentIconsAreRed(t *testing.T) {

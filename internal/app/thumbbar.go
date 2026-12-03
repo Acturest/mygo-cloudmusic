@@ -25,6 +25,7 @@ type thumbState struct {
 	repeat  player.RepeatMode
 	liked   bool
 	title   string
+	mode    string      // which buttons show
 	dark    bool        // the color the icons were drawn in
 	accent  color.NRGBA // and the red that what is on takes
 }
@@ -45,10 +46,27 @@ type thumbBar struct {
 // apart, before the app leaves it to a set that follows another change.
 const thumbTries = 5
 
+// The buttons the settings show under the preview: none, the transport's
+// three, or all five.
+const (
+	thumbBarHidden  = "hidden"
+	thumbBarMinimal = "minimal"
+	thumbBarFull    = "full"
+)
+
+// thumbBarMode is the toolbar the settings ask for.
+func (a *app) thumbBarMode() string {
+	switch a.settings.ThumbBar {
+	case thumbBarHidden, thumbBarFull:
+		return a.settings.ThumbBar
+	}
+	return thumbBarMinimal
+}
+
 // thumbNow is the toolbar's state as what plays asks for it.
 func (a *app) thumbNow() thumbState {
 	st := thumbState{
-		playing: a.pl.Playing(), repeat: a.pl.Repeat(), title: mygo.App.Name(), dark: a.pal.dark,
+		playing: a.pl.Playing(), repeat: a.pl.Repeat(), title: mygo.App.Name(), mode: a.thumbBarMode(), dark: a.pal.dark,
 		accent: color.NRGBA{R: a.pal.accent.R, G: a.pal.accent.G, B: a.pal.accent.B, A: a.pal.accent.A},
 	}
 	if tr := a.pl.Current(); tr != nil {
@@ -127,24 +145,35 @@ func (a *app) thumbButtons(st thumbState) []mygo.ThumbButton {
 		heart, heartTip = ic.accent.heartFill, "取消喜欢"
 	}
 	idle := st.track == 0
+	// The first set fixes the toolbar's five buttons; the settings hide the
+	// ones they leave out.
+	hidden := func(at int) bool {
+		switch st.mode {
+		case thumbBarHidden:
+			return true
+		case thumbBarMinimal:
+			return at != 1 && at != 2 && at != 3
+		}
+		return false
+	}
 	return []mygo.ThumbButton{
-		{Icon: repeat, ToolTip: repeatTip, Click: func(*mygo.ThumbButton, *mygo.Window) {
+		{Icon: repeat, ToolTip: repeatTip, Hidden: hidden(0), Click: func(*mygo.ThumbButton, *mygo.Window) {
 			a.pl.CycleRepeat()
 			a.syncThumbBar()
 		}},
-		{Icon: ic.ink.prev, ToolTip: "上一首", Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
+		{Icon: ic.ink.prev, ToolTip: "上一首", Disabled: idle, Hidden: hidden(1), Click: func(*mygo.ThumbButton, *mygo.Window) {
 			a.pl.Prev()
 			a.syncThumbBar()
 		}},
-		{Icon: play, ToolTip: playTip, Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
+		{Icon: play, ToolTip: playTip, Disabled: idle, Hidden: hidden(2), Click: func(*mygo.ThumbButton, *mygo.Window) {
 			a.pl.TogglePlay()
 			a.syncThumbBar()
 		}},
-		{Icon: ic.ink.next, ToolTip: "下一首", Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
+		{Icon: ic.ink.next, ToolTip: "下一首", Disabled: idle, Hidden: hidden(3), Click: func(*mygo.ThumbButton, *mygo.Window) {
 			a.pl.Next()
 			a.syncThumbBar()
 		}},
-		{Icon: heart, ToolTip: heartTip, Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
+		{Icon: heart, ToolTip: heartTip, Disabled: idle, Hidden: hidden(4), Click: func(*mygo.ThumbButton, *mygo.Window) {
 			if tr := a.pl.Current(); tr != nil {
 				a.toggleLike(tr)
 			}

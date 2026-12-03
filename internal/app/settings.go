@@ -111,6 +111,10 @@ type settings struct {
 	// experiment the listener turns on. Off, a second launch shows the
 	// window of the first.
 	MultiInstance bool `json:"multiInstance,omitempty"`
+	// ThumbBar is the buttons under the taskbar's preview (Windows):
+	// thumbBarHidden for none, thumbBarMinimal for the transport's three,
+	// or thumbBarFull for all five.
+	ThumbBar string `json:"thumbBar,omitempty"`
 	// Cover is how covers show: empty for the plain artwork, or "vinyl"
 	// for a record with a tonearm.
 	Cover string `json:"cover,omitempty"`
@@ -163,7 +167,7 @@ const (
 )
 
 func defaultSettings() settings {
-	return settings{NotchActivity: true, Quality: "exhigh", Appearance: "system", Volume: 0.8, VolumeStep: 10, LyricScale: 1, LyricTilt: 0.5, LyricBounce: 0.5, LyricBlur: true, LyricBlurLevel: 0.5, LyricGlow: true, LyricGlowLevel: 0.5, MoreWords: true, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, OtherCacheMB: 200, Effects: neutralEffectSettings(),
+	return settings{NotchActivity: true, Quality: "exhigh", Appearance: "system", ThumbBar: thumbBarMinimal, Volume: 0.8, VolumeStep: 10, LyricScale: 1, LyricTilt: 0.5, LyricBounce: 0.5, LyricBlur: true, LyricBlurLevel: 0.5, LyricGlow: true, LyricGlowLevel: 0.5, MoreWords: true, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, OtherCacheMB: 200, Effects: neutralEffectSettings(),
 		VinylHiss: 0.10, VinylRumble: 0.35, VinylCrackle: 1, VinylHum: 1, VinylCrackleProb: 0.15}
 }
 
@@ -227,6 +231,11 @@ func loadSettings() settings {
 	s.VinylHum = clampFloat(s.VinylHum, 0, 1.5)
 	s.VinylCrackleProb = clampFloat(s.VinylCrackleProb, 0, 1)
 	s.Effects = s.Effects.normalized()
+	switch s.ThumbBar {
+	case thumbBarHidden, thumbBarMinimal, thumbBarFull:
+	default:
+		s.ThumbBar = thumbBarMinimal
+	}
 	for i := range s.EffectSlots {
 		if s.EffectSlots[i] != (effectSettings{}) {
 			s.EffectSlots[i] = s.EffectSlots[i].normalized()
