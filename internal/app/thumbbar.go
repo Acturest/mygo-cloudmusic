@@ -25,7 +25,8 @@ type thumbState struct {
 	repeat  player.RepeatMode
 	liked   bool
 	title   string
-	dark    bool // the color the icons were drawn in
+	dark    bool        // the color the icons were drawn in
+	accent  color.NRGBA // and the red that what is on takes
 }
 
 // thumbBar is the toolbar and whether it was set at all: its first call
@@ -46,7 +47,10 @@ const thumbTries = 5
 
 // thumbNow is the toolbar's state as what plays asks for it.
 func (a *app) thumbNow() thumbState {
-	st := thumbState{playing: a.pl.Playing(), repeat: a.pl.Repeat(), title: mygo.App.Name(), dark: a.pal.dark}
+	st := thumbState{
+		playing: a.pl.Playing(), repeat: a.pl.Repeat(), title: mygo.App.Name(), dark: a.pal.dark,
+		accent: color.NRGBA{R: a.pal.accent.R, G: a.pal.accent.G, B: a.pal.accent.B, A: a.pal.accent.A},
+	}
 	if tr := a.pl.Current(); tr != nil {
 		st.track, st.liked, st.title = tr.ID, a.isLiked(tr), tr.Name
 	}
@@ -106,21 +110,21 @@ func (a *app) retryThumbBar() {
 // thumbButtons is the toolbar for st: the five buttons, their tooltips
 // telling what a click does from what it does now.
 func (a *app) thumbButtons(st thumbState) []mygo.ThumbButton {
-	ic := thumbIcons(st.dark)
-	repeat, repeatTip := ic.repeat, "循环播放：关"
+	ic := thumbIcons(st.dark, st.accent)
+	repeat, repeatTip := ic.ink.repeat, "循环播放：关"
 	switch st.repeat {
 	case player.RepeatAll:
-		repeatTip = "循环播放：列表"
+		repeat, repeatTip = ic.accent.repeat, "循环播放：列表"
 	case player.RepeatOne:
-		repeat, repeatTip = ic.repeatOne, "循环播放：单曲"
+		repeat, repeatTip = ic.accent.repeatOne, "循环播放：单曲"
 	}
-	play, playTip := ic.play, "播放"
+	play, playTip := ic.ink.play, "播放"
 	if st.playing {
-		play, playTip = ic.pause, "暂停"
+		play, playTip = ic.ink.pause, "暂停"
 	}
-	heart, heartTip := ic.heart, "喜欢"
+	heart, heartTip := ic.ink.heart, "喜欢"
 	if st.liked {
-		heart, heartTip = ic.heartFill, "取消喜欢"
+		heart, heartTip = ic.accent.heartFill, "取消喜欢"
 	}
 	idle := st.track == 0
 	return []mygo.ThumbButton{
@@ -128,7 +132,7 @@ func (a *app) thumbButtons(st thumbState) []mygo.ThumbButton {
 			a.pl.CycleRepeat()
 			a.syncThumbBar()
 		}},
-		{Icon: ic.prev, ToolTip: "上一首", Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
+		{Icon: ic.ink.prev, ToolTip: "上一首", Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
 			a.pl.Prev()
 			a.syncThumbBar()
 		}},
@@ -136,7 +140,7 @@ func (a *app) thumbButtons(st thumbState) []mygo.ThumbButton {
 			a.pl.TogglePlay()
 			a.syncThumbBar()
 		}},
-		{Icon: ic.next, ToolTip: "下一首", Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
+		{Icon: ic.ink.next, ToolTip: "下一首", Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
 			a.pl.Next()
 			a.syncThumbBar()
 		}},
@@ -149,38 +153,56 @@ func (a *app) thumbButtons(st thumbState) []mygo.ThumbButton {
 	}
 }
 
-// thumbIconSet is the toolbar's buttons as PNGs, which the shell takes as
-// they are, in the app's text color: white over a dark preview, near-black
-// over a light one.
-type thumbIconSet struct {
+// thumbGlyphs are the toolbar's buttons as PNGs, which the shell takes as
+// they are.
+type thumbGlyphs struct {
 	repeat, repeatOne, play, pause, prev, next, heart, heartFill []byte
 }
 
-var thumbIconSets = map[bool]*thumbIconSet{}
+// thumbIconSet is the toolbar's icons in the app's text color, white over a
+// dark preview and near-black over a light one, and in its accent for what
+// is on: the repeat that loops, and the heart that likes.
+type thumbIconSet struct {
+	ink, accent thumbGlyphs
+}
+
+type thumbIconKey struct {
+	dark   bool
+	accent color.NRGBA
+}
+
+var thumbIconSets = map[thumbIconKey]*thumbIconSet{}
 
 // thumbIcons draws the toolbar's buttons for a preview of the given
 // appearance, once: an icon is a 32-pixel PNG.
-func thumbIcons(dark bool) *thumbIconSet {
-	if set := thumbIconSets[dark]; set != nil {
+func thumbIcons(dark bool, accent color.NRGBA) *thumbIconSet {
+	key := thumbIconKey{dark: dark, accent: accent}
+	if set := thumbIconSets[key]; set != nil {
 		return set
 	}
 	ink := color.NRGBA{R: 0x1d, G: 0x1d, B: 0x1f, A: 0xff}
 	if dark {
 		ink = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 	}
-	draw := func(icon *ui.SVG) []byte {
+	if accent.A == 0 {
+		accent.A = 0xff
+	}
+	draw := func(icon *ui.SVG, c color.NRGBA) []byte {
 		var buf bytes.Buffer
-		if err := png.Encode(&buf, icon.Image(32, 32, ink)); err != nil {
+		if err := png.Encode(&buf, icon.Image(32, 32, c)); err != nil {
 			return nil
 		}
 		return buf.Bytes()
 	}
-	set := &thumbIconSet{
-		repeat: draw(iconRepeat), repeatOne: draw(iconRepeat1),
-		play: draw(iconPlay), pause: draw(iconPause),
-		prev: draw(iconPrev), next: draw(iconNext),
-		heart: draw(iconHeart), heartFill: draw(iconHeartFill),
+	glyphs := func(c color.NRGBA) thumbGlyphs {
+		return thumbGlyphs{
+			repeat: draw(iconRepeat, c), repeatOne: draw(iconRepeat1, c),
+			play: draw(iconPlay, c), pause: draw(iconPause, c),
+			prev: draw(iconPrev, c), next: draw(iconNext, c),
+			heart: draw(iconHeart, c), heartFill: draw(iconHeartFill, c),
+		}
 	}
-	thumbIconSets[dark] = set
+	set := &thumbIconSet{ink: glyphs(ink), accent: glyphs(accent)}
+	thumbIconSets[key] = set
 	return set
 }
