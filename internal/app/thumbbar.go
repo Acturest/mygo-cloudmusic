@@ -1,0 +1,146 @@
+package app
+
+import (
+	"bytes"
+	"image/color"
+	"image/png"
+	"runtime"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"netease-music-mygo/internal/player"
+)
+
+// The taskbar's thumbnail toolbar (Windows) runs under the live preview of
+// the window: repeat, previous, play, next and the heart, in that order, as
+// a player's row of controls. Its name is the window's title.
+
+// thumbState is what the toolbar and the title showed last, so that a frame
+// that changes none of it sends nothing to the shell.
+type thumbState struct {
+	track   int64
+	playing bool
+	repeat  player.RepeatMode
+	liked   bool
+	title   string
+	dark    bool // the color the icons were drawn in
+}
+
+// thumbBar is the toolbar and whether it was set at all: its first call
+// fixes the buttons' count and order, so it is made once, with every icon.
+type thumbBar struct {
+	set   bool
+	state thumbState
+}
+
+// thumbNow is the toolbar's state as what plays asks for it.
+func (a *app) thumbNow() thumbState {
+	st := thumbState{playing: a.pl.Playing(), repeat: a.pl.Repeat(), title: mygo.App.Name(), dark: a.pal.dark}
+	if tr := a.pl.Current(); tr != nil {
+		st.track, st.liked, st.title = tr.ID, a.isLiked(tr), tr.Name
+	}
+	return st
+}
+
+// syncThumbBar brings the window's title, which the taskbar's preview shows,
+// and its thumbnail toolbar up with what plays. It runs each frame and sends
+// to the shell only what changed.
+func (a *app) syncThumbBar() {
+	if runtime.GOOS != "windows" || a.win == nil {
+		return
+	}
+	st := a.thumbNow()
+	if a.thumb.set && st == a.thumb.state {
+		return
+	}
+	if !a.thumb.set || st.title != a.thumb.state.title {
+		a.win.SetTitle(st.title)
+	}
+	// The first call adds the buttons; later ones bring their icons, tips and
+	// states up, the shell keeping the icons of those that did not change.
+	a.win.SetThumbBar(a.thumbButtons(st))
+	a.thumb.set, a.thumb.state = true, st
+}
+
+// thumbButtons is the toolbar for st: the five buttons, their tooltips
+// telling what a click does from what it does now.
+func (a *app) thumbButtons(st thumbState) []mygo.ThumbButton {
+	ic := thumbIcons(st.dark)
+	repeat, repeatTip := ic.repeat, "循环播放：关"
+	switch st.repeat {
+	case player.RepeatAll:
+		repeatTip = "循环播放：列表"
+	case player.RepeatOne:
+		repeat, repeatTip = ic.repeatOne, "循环播放：单曲"
+	}
+	play, playTip := ic.play, "播放"
+	if st.playing {
+		play, playTip = ic.pause, "暂停"
+	}
+	heart, heartTip := ic.heart, "喜欢"
+	if st.liked {
+		heart, heartTip = ic.heartFill, "取消喜欢"
+	}
+	idle := st.track == 0
+	return []mygo.ThumbButton{
+		{Icon: repeat, ToolTip: repeatTip, Click: func(*mygo.ThumbButton, *mygo.Window) {
+			a.pl.CycleRepeat()
+			a.syncThumbBar()
+		}},
+		{Icon: ic.prev, ToolTip: "上一首", Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
+			a.pl.Prev()
+			a.syncThumbBar()
+		}},
+		{Icon: play, ToolTip: playTip, Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
+			a.pl.TogglePlay()
+			a.syncThumbBar()
+		}},
+		{Icon: ic.next, ToolTip: "下一首", Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
+			a.pl.Next()
+			a.syncThumbBar()
+		}},
+		{Icon: heart, ToolTip: heartTip, Disabled: idle, Click: func(*mygo.ThumbButton, *mygo.Window) {
+			if tr := a.pl.Current(); tr != nil {
+				a.toggleLike(tr)
+			}
+			a.syncThumbBar()
+		}},
+	}
+}
+
+// thumbIconSet is the toolbar's buttons as PNGs, which the shell takes as
+// they are, in the app's text color: white over a dark preview, near-black
+// over a light one.
+type thumbIconSet struct {
+	repeat, repeatOne, play, pause, prev, next, heart, heartFill []byte
+}
+
+var thumbIconSets = map[bool]*thumbIconSet{}
+
+// thumbIcons draws the toolbar's buttons for a preview of the given
+// appearance, once: an icon is a 32-pixel PNG.
+func thumbIcons(dark bool) *thumbIconSet {
+	if set := thumbIconSets[dark]; set != nil {
+		return set
+	}
+	ink := color.NRGBA{R: 0x1d, G: 0x1d, B: 0x1f, A: 0xff}
+	if dark {
+		ink = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	}
+	draw := func(icon *ui.SVG) []byte {
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, icon.Image(32, 32, ink)); err != nil {
+			return nil
+		}
+		return buf.Bytes()
+	}
+	set := &thumbIconSet{
+		repeat: draw(iconRepeat), repeatOne: draw(iconRepeat1),
+		play: draw(iconPlay), pause: draw(iconPause),
+		prev: draw(iconPrev), next: draw(iconNext),
+		heart: draw(iconHeart), heartFill: draw(iconHeartFill),
+	}
+	thumbIconSets[dark] = set
+	return set
+}

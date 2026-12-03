@@ -537,6 +537,7 @@ func (a *app) syncWindows() {
 			a.notch.greet()
 		}
 	}
+	a.syncThumbBar()
 }
 
 type playerSig struct {

@@ -60,6 +60,9 @@ type app struct {
 	art        *artCache
 	pl         *player.Player
 	pal        palette
+	// thumb is the taskbar's thumbnail toolbar (Windows), with what it
+	// showed last.
+	thumb thumbBar
 
 	route   route
 	history []route

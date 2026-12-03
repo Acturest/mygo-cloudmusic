@@ -123,6 +123,7 @@ func (a *app) setLiked(id int64, like bool) {
 	} else {
 		delete(a.liked, id)
 	}
+	a.syncThumbBar()
 }
 
 // setProgramLiked says the listener likes an episode, or doesn't, over
@@ -133,6 +134,7 @@ func (a *app) setProgramLiked(id int64, like bool) {
 	}
 	a.likedPrograms[id] = like
 	delete(a.askedPrograms, id)
+	a.syncThumbBar()
 }
 
 // askProgramLikes asks NetEase whether the listener likes the episodes
