@@ -337,6 +337,12 @@ func Run() error {
 		// does.
 		a.syncDock()
 		a.win.OnShow(a.syncDock)
+		// Shown again, the taskbar's button is back: so is its toolbar.
+		a.win.OnShow(func() {
+			a.thumb.set = false
+			a.thumb.tries = 0
+			a.syncThumbBar()
+		})
 		a.win.OnHide(a.syncDock)
 		// Shown or switched to the morning after, it shows the new day's.
 		a.win.OnFocus(a.freshenHome)

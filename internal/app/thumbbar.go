@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"image/png"
 	"runtime"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -32,7 +33,16 @@ type thumbState struct {
 type thumbBar struct {
 	set   bool
 	state thumbState
+	// retrying is whether a refused set waits to be tried again, and tries
+	// counts the refusals: the shell refuses one made as the taskbar's
+	// button comes, and takes the next.
+	retrying bool
+	tries    int
 }
+
+// thumbTries is how many times a refused toolbar is tried again, a second
+// apart, before the app leaves it to a set that follows another change.
+const thumbTries = 5
 
 // thumbNow is the toolbar's state as what plays asks for it.
 func (a *app) thumbNow() thumbState {
@@ -54,13 +64,43 @@ func (a *app) syncThumbBar() {
 	if a.thumb.set && st == a.thumb.state {
 		return
 	}
+	if a.thumb.retrying {
+		return
+	}
+	// The shell takes the toolbar once the window has its taskbar button,
+	// which comes as the window shows: a call made before that is kept by
+	// mygo for the button's arrival, and one made while the window is out
+	// of the taskbar is set again when it shows.
+	if !a.win.IsVisible() {
+		a.thumb.set = false
+		a.thumb.tries = 0
+		return
+	}
 	if !a.thumb.set || st.title != a.thumb.state.title {
 		a.win.SetTitle(st.title)
 	}
 	// The first call adds the buttons; later ones bring their icons, tips and
 	// states up, the shell keeping the icons of those that did not change.
-	a.win.SetThumbBar(a.thumbButtons(st))
+	if err := a.win.SetThumbBar(a.thumbButtons(st)); err != nil {
+		if a.thumb.tries++; a.thumb.tries < thumbTries {
+			a.retryThumbBar()
+		}
+		return
+	}
+	a.thumb.tries = 0
 	a.thumb.set, a.thumb.state = true, st
+}
+
+// retryThumbBar sets the toolbar again once the shell has settled: a set
+// made as the taskbar's button comes is refused, and the next one is not.
+func (a *app) retryThumbBar() {
+	a.thumb.retrying = true
+	time.AfterFunc(time.Second, func() {
+		a.post(func() {
+			a.thumb.retrying = false
+			a.syncThumbBar()
+		})
+	})
 }
 
 // thumbButtons is the toolbar for st: the five buttons, their tooltips
