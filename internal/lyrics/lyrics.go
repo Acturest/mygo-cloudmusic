@@ -131,9 +131,10 @@ func BuildWith(lrc, translation, roma, yrc string) []Line {
 		}
 	}
 	var lines []Line
+	wordTimed := false
 	if yrc != "" {
 		if timed := parseYRC(yrc); len(timed) > 0 {
-			lines = timed
+			lines, wordTimed = timed, true
 		}
 	}
 	if len(lines) == 0 {
@@ -154,12 +155,41 @@ func BuildWith(lrc, translation, roma, yrc string) []Line {
 			entries = append(entries, t)
 		}
 	}
+	// Translations go to the line nearest their time.
+	used := make([]bool, len(entries))
+	for k, t := range entries {
+		if t.Text == "" {
+			continue
+		}
+		if best := nearest(lines, t.At); best >= 0 && lines[best].Translation == "" {
+			lines[best].Translation = t.Text
+			used[k] = true
+		}
+	}
+	// Word-timed lines can start well off the timed lines a translation
+	// follows, two seconds and more: those left without one take it through
+	// the timed line of the same words.
+	if wordTimed && len(entries) > 0 && len(plain) > 0 {
+		of := make([]int, len(plain))
+		for i := range of {
+			of[i] = -1
+		}
+		for k, t := range entries {
+			if best := nearest(plain, t.At); best >= 0 && of[best] < 0 {
+				of[best] = k
+			}
+		}
+		pair, _, _ := align(lines, plain)
+		for i, j := range pair {
+			if k := of[i]; j >= 0 && k >= 0 && !used[k] && lines[j].Translation == "" {
+				lines[j].Translation = entries[k].Text
+				used[k] = true
+			}
+		}
+	}
 	times := make([]time.Duration, len(lines))
 	for i := range lines {
 		times[i] = lines[i].At
-	}
-	for i, t := range pairTranslations(times, entries) {
-		lines[i].Translation = t
 	}
 	if roma != "" {
 		var reds []Line

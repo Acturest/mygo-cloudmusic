@@ -4,8 +4,9 @@ import "time"
 
 // KeepTranslations gives the lines of more, word-timed lyrics from
 // elsewhere, the translations of from, NetEase's, if it has any: each goes
-// to the line of more nearest its time, in place of more's own (Kugou's
-// are often a machine's). Without any in from, more keeps its own.
+// to the line of more of the same words, else the nearest its time, the
+// sources' offset taken off (align), in place of more's own (Kugou's are
+// often a machine's). Without any in from, more keeps its own.
 func KeepTranslations(more, from []Line) []Line {
 	has := false
 	for _, f := range from {
@@ -17,11 +18,9 @@ func KeepTranslations(more, from []Line) []Line {
 	for i := range more {
 		more[i].Translation = ""
 	}
-	for _, f := range from {
-		if f.Translation == "" {
-			continue
-		}
-		if best := nearest(more, f.At); best >= 0 && more[best].Translation == "" {
+	pair, _, _ := align(more, from)
+	for i, f := range from {
+		if best := pair[i]; f.Translation != "" && best >= 0 && more[best].Translation == "" {
 			more[best].Translation = f.Translation
 		}
 	}
@@ -29,13 +28,14 @@ func KeepTranslations(more, from []Line) []Line {
 }
 
 // KeepRoman gives the lines of more the romanizations of from, each to the
-// line nearest its time, where more has none of its own.
+// line paired with it as translations are, where more has none of its own.
 func KeepRoman(more, from []Line) []Line {
-	for _, f := range from {
+	pair, _, _ := align(more, from)
+	for i, f := range from {
 		if f.Roma == "" {
 			continue
 		}
-		if best := nearest(more, f.At); best >= 0 && more[best].Roma == "" {
+		if best := pair[i]; best >= 0 && more[best].Roma == "" {
 			more[best].Roma = f.Roma
 		}
 	}

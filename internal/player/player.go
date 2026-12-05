@@ -744,13 +744,14 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 		}
 		// Timed only by line, or a cloud song NetEase has no lyrics of:
 		// word-timed lyrics from elsewhere may do, keeping the translations
-		// NetEase has.
+		// NetEase has, if they are of this song and not another version of it,
+		// whose times would put its words under the wrong lines.
 		found := len(lines) > 0 && !timedWords(lines)
 		if len(lines) == 0 && t.Privilege != nil {
 			found = t.Privilege.Cs
 		}
 		if MoreWords != nil && t.ID > 0 && t.ProgramID == 0 && found {
-			if more := MoreWords(t); len(more) > 0 {
+			if more := MoreWords(t); len(more) > 0 && lyrics.Agrees(more, lines) {
 				lines = lyrics.KeepTranslations(more, lines)
 			}
 		}
