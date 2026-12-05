@@ -114,9 +114,9 @@ func parseYRC(yrc string) []Line {
 }
 
 // Build makes the lines to show from what NetEase serves: the
-// word-timed lyrics where there are some and they keep the song's times,
-// else the timed lines with each word's time estimated as Folia estimates
-// it, and the translation of each.
+// word-timed lyrics where there are some, as they are, else the timed lines
+// with each word's time estimated as Folia estimates it, and the translation
+// of each.
 func Build(lrc, translation, yrc string) []Line {
 	return BuildWith(lrc, translation, "", yrc)
 }
@@ -132,7 +132,7 @@ func BuildWith(lrc, translation, roma, yrc string) []Line {
 	}
 	var lines []Line
 	if yrc != "" {
-		if timed := parseYRC(yrc); trustYRC(timed, plain) {
+		if timed := parseYRC(yrc); len(timed) > 0 {
 			lines = timed
 		}
 	}

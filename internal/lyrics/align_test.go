@@ -5,43 +5,9 @@ import (
 	"time"
 )
 
-func TestTrustYRCKeepsAlignedLines(t *testing.T) {
-	plain := parseLRC("[00:10.00]一\n[00:20.00]二\n[00:30.00]三\n[00:40.00]四\n")
-	timed := parseYRC("[10000,2000](10000,2000,0)一\n[20300,2000](20300,2000,0)二\n[30000,2000](30000,2000,0)三\n[40500,2000](40500,2000,0)四\n")
-	if !trustYRC(timed, plain) {
-		t.Fatalf("lines half a second apart were not trusted")
-	}
-}
-
-func TestTrustYRCDropsLinesThatLostTheSong(t *testing.T) {
-	// As 場末 - DADARAY's: a break in the song is missing from the word
-	// times, so every line after it is early, by more and more.
-	plain := parseLRC("[00:10.00]一\n[00:20.00]二\n[00:30.00]三\n[00:90.00]四\n[01:40.00]五\n")
-	timed := parseYRC("[10000,2000](10000,2000,0)一\n[20000,2000](20000,2000,0)二\n[30000,2000](30000,2000,0)三\n[60000,2000](60000,2000,0)四\n[90000,2000](90000,2000,0)五\n")
-	if trustYRC(timed, plain) {
-		t.Fatalf("lines losing a break were trusted")
-	}
-}
-
-func TestTrustYRCDropsLinesThatLostTheSongWithoutMatchingWords(t *testing.T) {
-	// The word-timed line is cut short of the timed line's words, so the
-	// two cannot be paired by them; they are still the same lines in order.
-	plain := parseLRC("[00:10.00]あなたから\n[00:20.00]終電まで\n[00:30.00]悲しみが\n[00:40.00]走り出す\n")
-	timed := parseYRC("[10000,2000](10000,2000,0)あ\n[20000,2000](20000,2000,0)終\n[30000,2000](30000,2000,0)悲\n[60000,2000](60000,2000,0)走\n")
-	if trustYRC(timed, plain) {
-		t.Fatalf("lines losing a break were trusted")
-	}
-}
-
-func TestTrustYRCWithoutEnoughToCompare(t *testing.T) {
-	plain := parseLRC("[00:10.00]一\n")
-	timed := parseYRC("[10000,2000](10000,2000,0)一\n")
-	if !trustYRC(timed, plain) {
-		t.Fatalf("a song with too few lines should keep its word times")
-	}
-}
-
-func TestBuildFallsBackWhenWordTimesAreOff(t *testing.T) {
+// The word-timed lines are taken as they come, even where they tell other
+// times than the timed lines: nothing checks them against the timed lines.
+func TestBuildTakesWordTimesAsTheyAre(t *testing.T) {
 	lrc := "[00:10.00]从不 主动 示弱\n[03:02.95]あなたから\n[03:05.70]終電まで\n[03:09.20]悲しみが\n[03:12.52]もう遠く\n"
 	yrc := "[10000,3000](10000,900,0)从(10900,900,0)不(11800,900,0)\n" +
 		"[154630,6300](154630,1260,0)あなたから\n" +
@@ -49,15 +15,13 @@ func TestBuildFallsBackWhenWordTimesAreOff(t *testing.T) {
 		"[161460,3130](161460,780,0)悲しみが\n" +
 		"[164590,3320](164590,830,0)もう遠く\n"
 	lines := Build(lrc, "", yrc)
-	if len(lines) != 5 || lines[0].Timed {
+	if len(lines) != 5 || !lines[0].Timed {
 		t.Fatalf("lines %+v", lines)
 	}
-	// The timed lyrics' time is the one kept: 3:02.95, as the translation
-	// and the ears have it, and not the word-timed 2:34.63.
-	if lines[1].At != 182950*time.Millisecond {
-		t.Errorf("line at %v, want 3:02.95", lines[1].At)
+	if lines[1].At != 154630*time.Millisecond {
+		t.Errorf("line at %v, want the word-timed 2:34.63", lines[1].At)
 	}
-	if words := lines[1].Words; len(words) != 5 || words[0].Start != 182950*time.Millisecond {
+	if words := lines[1].Words; len(words) != 1 || words[0].Start != 154630*time.Millisecond {
 		t.Errorf("words %+v", words)
 	}
 }
